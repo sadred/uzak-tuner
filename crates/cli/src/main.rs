@@ -91,6 +91,8 @@ pub enum OperatorEvent {
     Rtt(f64),
     /// Yerel köprü bilgisi (D-PDU/J2534/DoIP dinleme adresi).
     Listener(String),
+    /// Karşı tarafın envanteri (araç tarafında ne kurulu).
+    Caps(ut_protocol::AgentCaps),
 }
 
 pub type EventSink = std::sync::Arc<dyn Fn(OperatorEvent) + Send + Sync>;
@@ -106,6 +108,7 @@ pub fn print_sink() -> EventSink {
         OperatorEvent::Log(s) => println!("{s}"),
         OperatorEvent::Listener(s) => println!("{s}"),
         OperatorEvent::Rtt(ms) => println!("pong · {ms:.1} ms"),
+        OperatorEvent::Caps(c) => println!("{}", format_caps(&c)),
     })
 }
 
@@ -305,7 +308,12 @@ async fn operator_session(
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 sink(OperatorEvent::Rtt(ms));
             }
-            Ok(Ok(other)) => println!("beklenmeyen mesaj: {other:?}"),
+            Ok(Ok(AppMsg::Caps { caps })) => {
+                sink(OperatorEvent::Log(format_caps(&caps)));
+                sink(OperatorEvent::Caps(caps));
+            }
+            Ok(Ok(AppMsg::Pong { .. })) => {}
+            Ok(Ok(other)) => sink(OperatorEvent::Log(format!("beklenmeyen mesaj: {other:?}"))),
             Ok(Err(e)) => bail!("kanal hatası: {e}"),
             Err(_) => bail!("pong zaman aşımı"),
         }
@@ -396,7 +404,7 @@ fn load_agent_deps(o: &Opts) -> Result<AgentDeps> {
 
 /// Tek bağlantı ömrü: relay'e bağlan, kimlik doğrula, istekleri sun.
 /// Kanal koptuğunda `Err` döner; `agent_session` yeniden dener.
-async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
+async fn agent_serve(o: &Opts, deps: &mut AgentDeps, sink: EventSink) -> Result<()> {
     let code = o.code.clone().ok_or_else(|| anyhow!("--code gerekli"))?;
     let (route, secret) = parse_pairing_code(&code)?;
 
@@ -410,9 +418,11 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
 
     loop {
         match next_json(&mut ws).await? {
-            RelayServerMsg::LobbyJoined { role } => println!("lobiye katıldı: {role}"),
+            RelayServerMsg::LobbyJoined { role } => {
+                sink(OperatorEvent::State(format!("lobiye katıldı: {role}")))
+            }
             RelayServerMsg::PeerJoined { role } => {
-                println!("eşleşti: {role} bağlandı");
+                sink(OperatorEvent::State(format!("eşleşti: {role} bağlandı")));
                 break;
             }
             RelayServerMsg::Error { message } => bail!("relay hatası: {message}"),
@@ -433,7 +443,10 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
         name: o.name.clone(),
     };
     let peer = ut_secure::handshake(&mut tls, &cfg, &exporter).await?;
-    println!("kimlik doğrulandı: {} ({})", peer.name, peer.role);
+    sink(OperatorEvent::State(format!(
+        "kimlik doğrulandı: {} ({})",
+        peer.name, peer.role
+    )));
 
     let mut framed = FramedStream::new(tls);
     let mut served = 0u64;
@@ -460,7 +473,8 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
     if let Err(e) = framed.send(&AppMsg::Caps { caps: caps.clone() }).await {
         eprintln!("envanter gönderilemedi: {e}");
     } else {
-        println!(
+        sink(OperatorEvent::Caps(caps.clone()));
+        sink(OperatorEvent::Log(format!(
             "envanter bildirildi: {} D-PDU sağlayıcı, {} J2534 cihaz{}",
             caps.pdu.len(),
             caps.j2534.len(),
@@ -468,7 +482,7 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
                 .as_deref()
                 .map(|t| format!(" · DoIP hedefi {t}"))
                 .unwrap_or_default()
-        );
+        )));
     }
 
     loop {
@@ -531,26 +545,26 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
     Ok(())
 }
 
-async fn agent_session(o: Opts) -> Result<u64> {
+async fn agent_session(o: Opts, sink: EventSink) -> Result<u64> {
     let mut deps = load_agent_deps(&o)?;
     if o.once {
         // Tek oturum: kopmada yeniden bağlanma (betikler/testler için).
-        agent_serve(&o, &mut deps).await?;
+        agent_serve(&o, &mut deps, sink.clone()).await?;
         return Ok(0);
     }
     let mut attempt = 0u32;
     loop {
         attempt += 1;
-        match agent_serve(&o, &mut deps).await {
+        match agent_serve(&o, &mut deps, sink.clone()).await {
             Ok(()) => return Ok(0),
             Err(e) => {
                 if attempt >= 5 {
                     return Err(e.context("5 denemeden sonra relay'e bağlanılamadı"));
                 }
                 let wait = 1u64 << attempt.min(4); // 2, 4, 8, 16 s
-                println!(
+                sink(OperatorEvent::State(format!(
                     "bağlantı koptu ({e}); {wait} s sonra yeniden deneniyor (deneme {attempt}/5)"
-                );
+                )));
                 tokio::time::sleep(Duration::from_secs(wait)).await;
                 deps.doip.as_mut().map(|d| d.reset());
             }
@@ -629,7 +643,7 @@ async fn selftest(pings: u64) -> Result<()> {
         resume: None,
         once: false,
         gui: false,
-    }));
+    }, print_sink()));
 
     let (op_res, ag_res) = tokio::join!(op, ag);
     let served = ag_res??;
@@ -659,7 +673,7 @@ fn format_caps(c: &ut_protocol::AgentCaps) -> String {
                     "{} [{}{}]",
                     p.name,
                     p.bitness,
-                    if p.loadable { "" } else { " · helper gerekir" }
+                    if p.loadable { "" } else { " · x86 helper ile" }
                 )
             })
             .collect::<Vec<_>>()
@@ -805,7 +819,46 @@ where
         }));
     }
 
-    while let Some((wire, rtx)) = req_rx.recv().await {
+    // Boşta kalp atışı: 2 s'de bir ping → GUI'de RTT grafiği canlı kalır,
+    // bağlantı sessizce ölmüşse ilk hatada döngü kırılır.
+    let mut hb = tokio::time::interval(Duration::from_secs(2));
+    hb.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    hb.tick().await;
+    loop {
+        let wire = tokio::select! {
+            maybe = req_rx.recv() => match maybe {
+                Some((w, rtx)) => (w, rtx),
+                None => break,
+            },
+            _ = hb.tick() => {
+                let t0 = Instant::now();
+                if framed.send(&AppMsg::Ping { nonce: 0 }).await.is_err() {
+                    break;
+                }
+                // Yanıt beklerken gelen **her** mesaj işlenir; envanter burada kaybolmamalı.
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+                loop {
+                    match tokio::time::timeout_at(deadline, framed.recv()).await {
+                        Ok(Ok(AppMsg::Pong { .. })) => {
+                            sink(OperatorEvent::Rtt(t0.elapsed().as_secs_f64() * 1000.0));
+                            break;
+                        }
+                        Ok(Ok(AppMsg::Caps { caps })) => {
+                            sink(OperatorEvent::Log(format_caps(&caps)));
+                            sink(OperatorEvent::Caps(caps));
+                        }
+                        Ok(Ok(AppMsg::Error { message })) => {
+                            sink(OperatorEvent::State(format!("peer kapandı: {message}")));
+                            break;
+                        }
+                        Ok(Ok(_)) => {}
+                        Ok(Err(_)) | Err(_) => break,
+                    }
+                }
+                continue;
+            }
+        };
+        let (wire, rtx) = wire;
         match wire {
             Wire::Dpdu(bytes) => {
                 let req = ut_dpdu_api::decode(&bytes)?;
@@ -827,6 +880,7 @@ where
                         }
                         Ok(Ok(AppMsg::Caps { caps })) => {
                             sink(OperatorEvent::Log(format_caps(&caps)));
+                            sink(OperatorEvent::Caps(caps));
                             continue;
                         }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
@@ -858,6 +912,7 @@ where
                         }
                         Ok(Ok(AppMsg::Caps { caps })) => {
                             sink(OperatorEvent::Log(format_caps(&caps)));
+                            sink(OperatorEvent::Caps(caps));
                             continue;
                         }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
@@ -893,6 +948,7 @@ where
                         }
                         Ok(Ok(AppMsg::Caps { caps })) => {
                             sink(OperatorEvent::Log(format_caps(&caps)));
+                            sink(OperatorEvent::Caps(caps));
                             continue;
                         }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
@@ -1639,7 +1695,7 @@ async fn main() -> Result<()> {
             if o.gui {
                 #[cfg(feature = "gui")]
                 {
-                    return gui::run(o);
+                    return gui::run_operator(o);
                 }
                 #[cfg(not(feature = "gui"))]
                 {
@@ -1652,7 +1708,17 @@ async fn main() -> Result<()> {
         }
         "agent" => {
             let o = parse_opts(rest);
-            let n = agent_session(o).await?;
+            if o.gui {
+                #[cfg(feature = "gui")]
+                {
+                    return gui::run_agent(o);
+                }
+                #[cfg(not(feature = "gui"))]
+                {
+                    anyhow::bail!("--gui için `cargo build --features gui` ile derleyin");
+                }
+            }
+            let n = agent_session(o, print_sink()).await?;
             println!("ajan oturumu kapandı ({n} istek)");
             Ok(())
         }

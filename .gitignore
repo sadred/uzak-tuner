@@ -24,3 +24,7 @@ desktop.ini
 
 # Workflow dosyası: gh token `workflow` scope isteyene kadar yerelde tutuluyor
 .github/workflows/
+
+# GUI ekran görüntüleri (yerelde kalır)
+docs/*.png
+gui-*.png

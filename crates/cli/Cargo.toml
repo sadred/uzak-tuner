@@ -30,6 +30,9 @@ rustls-pemfile = { workspace = true }
 rand = { workspace = true }
 eframe = { workspace = true, optional = true }
 
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
 [features]
 default = []
 gui = ["dep:eframe"]

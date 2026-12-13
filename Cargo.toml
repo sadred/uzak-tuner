@@ -42,7 +42,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 rcgen = "0.13"
 rustls-pki-types = "1"
 rustls-pemfile = "2"
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
 
 [profile.release]
 opt-level = "s"

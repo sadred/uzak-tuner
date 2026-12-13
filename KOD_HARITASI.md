@@ -151,3 +151,16 @@ Relay ortam değişkenleri: `UT_RELAY_ADDR` (varsayılan `0.0.0.0:8787`), `UT_RE
 
 Relay `ResumeLobby` doğrulaması düzeltildi: istemci 64 hex **verifier** gönderir, relay eskiden
 token metnini yeniden hash'leyip hiç eşleşmiyordu.
+
+## GUI (egui / eframe 0.31)
+
+| Komut | Ne yapar |
+|---|---|
+| `uzak-tuner operator --gui` | Operatör penceresi: lobi açar, kod + kurtarma gösterir, **2 s kalp atışı** ile RTT grafiği, mod listesi karşı tarafın envanterine göre, günlük |
+| `uzak-tuner agent --gui [--code KOD]` | Ajan penceresi: kod yapıştır → bağlan, adaptör envanteri otomatik, uyku engelleme + Update duraklatma |
+| `--theme` | (kod içinde) Sistem / Açık / Koyu — varsayılan Windows teması |
+
+- Derleme: `cargo build -p ut-cli --features gui` (varsayılan derlemede eframe girmez).
+- Oturum mantığı **aynı** `operator_session` / `agent_session`; GUI yalnız `OperatorEvent` dinler.
+- **eframe 0.31'e sabit**: 0.38'de `App::update` yerine `App::ui` var, `TopBottomPanel` kaldırılmış — API uyuşmazlığı derlemeyi düşürüyor.
+- Mod uygunluğu: sağlayıcı **varsa** D-PDU seçilebilir (bitlik uymazsa ajan x86 helper ile yükler); DoIP için `--doip-target`, J2534 için kayıtlı PassThru gerekir.
