@@ -134,6 +134,8 @@ cargo run -p ut-cli -- agent --relay ws://127.0.0.1:8787/ws --code <KOD>
 
 **Üretim adresi:** `wss://relay.denizligaraj.com/ws` (CLI varsayılanı). nginx `deploy/nginx/uzak-tuner.conf` bu alan adı için hazır; dışarıya yalnız **443** (ve ACME için **80**), relay portu **8787 dışarı kapalı**.
 
+İzleme: `GET /health` → `ok`, `GET /status` → `{"version","uptime_s","lobbies","paired"}` JSON. Sürüm `UT_RELAY_VERSION` ile ezilir (imaj etiketiyle eşleşsin).
+
 Relay ortam değişkenleri: `UT_RELAY_ADDR` (varsayılan `0.0.0.0:8787`), `UT_RELAY_TLS_CERT`/`UT_RELAY_TLS_KEY`
 (verilirse relay kendi TLS'ini açar), `UT_RELAY_HEALTH_ADDR` (`--healthcheck` için).
 İstemci: `--relay` > `UT_RELAY_URL` > derleme varsayılanı; özel CA için `UT_CA_FILE`.

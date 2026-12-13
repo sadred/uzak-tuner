@@ -1,6 +1,8 @@
 //! Uzak Tuner CLI — relay/operator/agent, uçtan uca demo ve öz-test.
 
 mod wsio;
+#[cfg(feature = "gui")]
+mod gui;
 
 use anyhow::{anyhow, bail, Context, Result};
 use futures_util::{SinkExt, StreamExt};
@@ -72,6 +74,63 @@ async fn ws_connect(
 
 
 
+
+// ---------------------------------------------------------------------------
+// Operatör olayları: CLI yazdırır, GUI (--features gui) ekrana basar.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub enum OperatorEvent {
+    /// Eşleşme kodu ve kurtarma satırı hazır.
+    Code { code: String, recovery: String },
+    /// Durum değişti ("bekliyor", "bağlandı", "kimlik", "kapandı").
+    State(String),
+    /// Serbest günlük satırı.
+    Log(String),
+    /// Ölçülen tur süresi (ms).
+    Rtt(f64),
+    /// Yerel köprü bilgisi (D-PDU/J2534/DoIP dinleme adresi).
+    Listener(String),
+}
+
+pub type EventSink = std::sync::Arc<dyn Fn(OperatorEvent) + Send + Sync>;
+
+/// Terminale yazan varsayılan sink.
+pub fn print_sink() -> EventSink {
+    std::sync::Arc::new(|e: OperatorEvent| match e {
+        OperatorEvent::Code { code, recovery } => {
+            println!("PAIRING CODE: {code}");
+            println!("KURTARMA: {recovery}");
+        }
+        OperatorEvent::State(s) => println!("{s}"),
+        OperatorEvent::Log(s) => println!("{s}"),
+        OperatorEvent::Listener(s) => println!("{s}"),
+        OperatorEvent::Rtt(ms) => println!("pong · {ms:.1} ms"),
+    })
+}
+
+impl Opts {
+    /// GUI gibi programatik kurulumlar için boş varsayılan.
+    pub fn empty() -> Self {
+        Self {
+            relay: default_relay(),
+            code: None,
+            name: "operator".into(),
+            pings: 0,
+            dpdu_listen: None,
+            dpdu_connect: None,
+            doip_listen: None,
+            vendor: None,
+            helper: None,
+            passthru: None,
+            doip_target: None,
+            resume: None,
+            once: false,
+            gui: false,
+        }
+    }
+}
+
 struct Opts {
     relay: String,
     code: Option<String>,
@@ -86,6 +145,7 @@ struct Opts {
     doip_target: Option<String>,
     resume: Option<String>,
     once: bool,
+    gui: bool,
 }
 
 fn parse_opts(args: &[String]) -> Opts {
@@ -103,6 +163,7 @@ fn parse_opts(args: &[String]) -> Opts {
         doip_target: None,
         resume: None,
         once: false,
+        gui: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -120,6 +181,7 @@ fn parse_opts(args: &[String]) -> Opts {
             "--doip-target" => o.doip_target = it.next().cloned(),
             "--resume" => o.resume = it.next().cloned(),
             "--once" => o.once = true,
+            "--gui" => o.gui = true,
             _ => {}
         }
     }
@@ -127,7 +189,11 @@ fn parse_opts(args: &[String]) -> Opts {
 }
 
 /// Lobi aşaması: websocket üzerinden JSON kontrol; karşı taraf gelince websocket tünele devredilir.
-async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender<String>>) -> Result<u64> {
+async fn operator_session(
+    o: Opts,
+    announce: Option<tokio::sync::oneshot::Sender<String>>,
+    sink: EventSink,
+) -> Result<u64> {
     let (ws, _) = ws_connect(&o.relay).await?;
     let mut ws = ws;
 
@@ -146,7 +212,7 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
             ws.send(Message::Text(serde_json::to_string(&msg)?)).await?;
             match next_json(&mut ws).await? {
                 RelayServerMsg::LobbyResumed { route } => {
-                    println!("oturum devam ediyor: {route}");
+                    sink(OperatorEvent::State(format!("oturum devam ediyor: {route}")));
                 }
                 RelayServerMsg::Error { message } => bail!("devam edilemedi: {message}"),
                 other => bail!("beklenmeyen relay yanıtı: {other:?}"),
@@ -170,10 +236,10 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
     };
 
     let code = format_pairing_code(&route, &secret);
-    println!("PAIRING CODE: {code}");
-    println!("(sadece ilk 10 karakter relay'e gitti: {route})");
-    // Kurtarma: bu satırı sakla → kopmada `--resume "<kod>|<verifier>"` ile aynı lobiye dönülür.
-    println!("KURTARMA: {code}|{verifier_hex}");
+    sink(OperatorEvent::Code { code: code.clone(), recovery: format!("{code}|{verifier_hex}") });
+    sink(OperatorEvent::Log(format!(
+        "sadece ilk 10 karakter relay'e gitti: {route}"
+    )));
     if resumed {
         println!("(devam eden oturum — ajan zaten bağlıysa beklemeden sürer)");
     }
@@ -189,10 +255,12 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
         }
         match next_json(&mut ws).await? {
             RelayServerMsg::PeerJoined { role } => {
-                println!("eşleşti: {role} bağlandı");
+                sink(OperatorEvent::State(format!("eşleşti: {role} bağlandı")));
                 break;
             }
-            RelayServerMsg::PeerLeft { reason } => println!("peer ayrıldı: {reason}"),
+            RelayServerMsg::PeerLeft { reason } => {
+                sink(OperatorEvent::Log(format!("peer ayrıldı: {reason}")))
+            }
             other => println!("relay: {other:?}"),
         }
     }
@@ -212,20 +280,30 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
         name: o.name.clone(),
     };
     let peer = ut_secure::handshake(&mut tls, &cfg, &exporter).await?;
-    println!("kimlik doğrulandı: {} ({})", peer.name, peer.role);
+    sink(OperatorEvent::State(format!(
+        "kimlik doğrulandı: {} ({})",
+        peer.name, peer.role
+    )));
 
     let mut framed = FramedStream::new(tls);
     if o.dpdu_listen.is_some() || o.doip_listen.is_some() {
-        local_serve(&mut framed, o.dpdu_listen.clone(), o.doip_listen.clone()).await?;
+        local_serve(
+            &mut framed,
+            o.dpdu_listen.clone(),
+            o.doip_listen.clone(),
+            sink.clone(),
+        )
+        .await?;
     }
     let mut ok = 0u64;
     for i in 1..=o.pings {
         let t0 = Instant::now();
         framed.send(&AppMsg::Ping { nonce: i }).await?;
         match tokio::time::timeout(Duration::from_secs(10), framed.recv()).await {
-            Ok(Ok(AppMsg::Pong { nonce, path })) if nonce == i => {
+            Ok(Ok(AppMsg::Pong { nonce, path: _ })) if nonce == i => {
                 ok += 1;
-                println!("pong {nonce} · {} · {:.1} ms", path, t0.elapsed().as_secs_f64() * 1000.0);
+                let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                sink(OperatorEvent::Rtt(ms));
             }
             Ok(Ok(other)) => println!("beklenmeyen mesaj: {other:?}"),
             Ok(Err(e)) => bail!("kanal hatası: {e}"),
@@ -359,6 +437,40 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
 
     let mut framed = FramedStream::new(tls);
     let mut served = 0u64;
+    // Envanteri hemen bildir: operatör modu buna göre seçer (tahmin yok).
+    let caps = ut_protocol::AgentCaps {
+        os: std::env::consts::OS.to_string(),
+        bitness: if cfg!(target_pointer_width = "64") { "x64" } else { "x86" }.to_string(),
+        pdu: ut_agent::discover(None)
+            .into_iter()
+            .map(|p| ut_protocol::PduCaps {
+                name: p.short_name.clone(),
+                path: p.path.display().to_string(),
+                bitness: p
+                    .bitness
+                    .map(|b| b.label().to_string())
+                    .unwrap_or_else(|| "?".into()),
+                loadable: p.loadable_here(),
+            })
+            .collect(),
+        j2534: ut_agent::passthru::j2534_devices(),
+        doip_target: o.doip_target.clone(),
+        helper: o.helper.clone(),
+    };
+    if let Err(e) = framed.send(&AppMsg::Caps { caps: caps.clone() }).await {
+        eprintln!("envanter gönderilemedi: {e}");
+    } else {
+        println!(
+            "envanter bildirildi: {} D-PDU sağlayıcı, {} J2534 cihaz{}",
+            caps.pdu.len(),
+            caps.j2534.len(),
+            caps.doip_target
+                .as_deref()
+                .map(|t| format!(" · DoIP hedefi {t}"))
+                .unwrap_or_default()
+        );
+    }
+
     loop {
         match tokio::time::timeout(Duration::from_secs(30), framed.recv()).await {
             Ok(Ok(AppMsg::Ping { nonce })) => {
@@ -490,8 +602,10 @@ async fn selftest(pings: u64) -> Result<()> {
             doip_target: None,
             resume: None,
             once: false,
+            gui: false,
         },
         Some(code_tx),
+        print_sink(),
     ));
 
     let code = tokio::time::timeout(Duration::from_secs(15), code_rx)
@@ -514,6 +628,7 @@ async fn selftest(pings: u64) -> Result<()> {
         doip_target: None,
         resume: None,
         once: false,
+        gui: false,
     }));
 
     let (op_res, ag_res) = tokio::join!(op, ag);
@@ -531,12 +646,47 @@ async fn selftest(pings: u64) -> Result<()> {
 // Uzak D-PDU: yerel proxy soketi -> güvenli tünel -> ajan
 // ---------------------------------------------------------------------------
 
+
+/// Ajan envanterini tek satırlık okunur özete çevirir.
+fn format_caps(c: &ut_protocol::AgentCaps) -> String {
+    let pdu = if c.pdu.is_empty() {
+        "D-PDU yok".to_string()
+    } else {
+        c.pdu
+            .iter()
+            .map(|p| {
+                format!(
+                    "{} [{}{}]",
+                    p.name,
+                    p.bitness,
+                    if p.loadable { "" } else { " · helper gerekir" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let j = if c.j2534.is_empty() {
+        "J2534 yok".to_string()
+    } else {
+        c.j2534.join(", ")
+    };
+    format!(
+        "araç tarafı: {} · {pdu} · {j}{}",
+        c.os,
+        c.doip_target
+            .as_deref()
+            .map(|t| format!(" · DoIP {t}"))
+            .unwrap_or_default()
+    )
+}
+
 /// Yerel köprüleri açar: D-PDU/J2534 soketi (`UTR1`/`UTJ1`) ve/veya DoIP soketi
 /// (ISO 13400-2). Her istek tünelden ajana gider, yanıt geri yazılır.
 async fn local_serve<S>(
     framed: &mut FramedStream<S>,
     dpdu_addr: Option<String>,
     doip_addr: Option<String>,
+    sink: EventSink,
 ) -> Result<()>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -553,6 +703,7 @@ where
 
     if let Some(addr) = dpdu_addr {
         let tx = req_tx.clone();
+        let _sink = sink.clone();
         threads.push(tokio::task::spawn_blocking(move || -> Result<()> {
             use ut_dpdu_api::local;
             let listener = std::net::TcpListener::bind(&addr)?;
@@ -585,6 +736,7 @@ where
 
     if let Some(addr) = doip_addr {
         let tx = req_tx.clone();
+        let _sink = sink.clone();
         threads.push(tokio::task::spawn_blocking(move || -> Result<()> {
             use std::io::{Read, Write};
             let listener = std::net::TcpListener::bind(&addr)?;
@@ -657,7 +809,7 @@ where
         match wire {
             Wire::Dpdu(bytes) => {
                 let req = ut_dpdu_api::decode(&bytes)?;
-                println!("D-PDU isteği: {:?}", req.payload);
+                sink(OperatorEvent::Log(format!("D-PDU isteği: {:?}", req.payload)));
                 framed
                     .send(&AppMsg::RpcCall {
                         session_id: req.session_id,
@@ -673,6 +825,10 @@ where
                             break ut_protocol::hex_decode(&rpc_hex)
                                 .ok_or_else(|| anyhow!("RPC hex çözülemedi"))?;
                         }
+                        Ok(Ok(AppMsg::Caps { caps })) => {
+                            sink(OperatorEvent::Log(format_caps(&caps)));
+                            continue;
+                        }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
                         Ok(Ok(_)) => continue,
                         Ok(Err(e)) => bail!("kanal hatası: {e}"),
@@ -684,7 +840,7 @@ where
             Wire::J2534(bytes) => {
                 let env =
                     ut_dpdu_api::j2534::decode(&bytes).map_err(|e| anyhow!("J2534 zarfı: {e}"))?;
-                println!("J2534 isteği: {:?}", env.payload);
+                sink(OperatorEvent::Log(format!("J2534 isteği: {:?}", env.payload)));
                 framed
                     .send(&AppMsg::J2534Call {
                         session_id: env.session_id,
@@ -700,6 +856,10 @@ where
                             break ut_protocol::hex_decode(&rpc_hex)
                                 .ok_or_else(|| anyhow!("J2534 hex çözülemedi"))?;
                         }
+                        Ok(Ok(AppMsg::Caps { caps })) => {
+                            sink(OperatorEvent::Log(format_caps(&caps)));
+                            continue;
+                        }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
                         Ok(Ok(_)) => continue,
                         Ok(Err(e)) => bail!("kanal hatası: {e}"),
@@ -711,11 +871,11 @@ where
             Wire::Doip(bytes) => {
                 let (frame, _) =
                     ut_doip::Frame::decode(&bytes).map_err(|e| anyhow!("DoIP çerçevesi: {e}"))?;
-                println!(
+                sink(OperatorEvent::Log(format!(
                     "DoIP isteği: tip=0x{:04X} {} bayt",
                     frame.payload_type,
                     frame.payload.len()
-                );
+                )));
                 let request_id = next_doip_id();
                 framed
                     .send(&AppMsg::DoipFrame {
@@ -730,6 +890,10 @@ where
                         {
                             break ut_protocol::hex_decode(&frame_hex)
                                 .ok_or_else(|| anyhow!("DoIP hex çözülemedi"))?;
+                        }
+                        Ok(Ok(AppMsg::Caps { caps })) => {
+                            sink(OperatorEvent::Log(format_caps(&caps)));
+                            continue;
                         }
                         Ok(Ok(AppMsg::Error { message })) => bail!("ajan hatası: {message}"),
                         Ok(Ok(_)) => continue,
@@ -1472,7 +1636,17 @@ async fn main() -> Result<()> {
     match cmd.as_str() {
         "operator" => {
             let o = parse_opts(rest);
-            let n = operator_session(o, None).await?;
+            if o.gui {
+                #[cfg(feature = "gui")]
+                {
+                    return gui::run(o);
+                }
+                #[cfg(not(feature = "gui"))]
+                {
+                    anyhow::bail!("--gui için `cargo build --features gui` ile derleyin");
+                }
+            }
+            let n = operator_session(o, None, print_sink()).await?;
             println!("toplam {n} pong");
             Ok(())
         }

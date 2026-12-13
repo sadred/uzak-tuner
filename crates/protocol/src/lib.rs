@@ -309,6 +309,27 @@ pub struct DeviceInfo {
     pub ready: bool,
 }
 
+/// Ajanın araç tarafındaki envanteri: hangi D-PDU sağlayıcıları, J2534 cihazları ve DoIP hedefi var.
+/// Operatör, adaptör modunu buna göre seçer — tahmin etmez.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentCaps {
+    pub os: String,
+    pub bitness: String,
+    pub pdu: Vec<PduCaps>,
+    pub j2534: Vec<String>,
+    pub doip_target: Option<String>,
+    pub helper: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PduCaps {
+    pub name: String,
+    pub path: String,
+    pub bitness: String,
+    /// Bu süreçte yüklenebilir mi (bitlik uyuyor ve dosya var).
+    pub loadable: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AppMsg {
@@ -341,6 +362,9 @@ pub enum AppMsg {
         request_id: u64,
         rpc_hex: String,
     },
+    /// Ajan envanteri (kimlik doğrulamadan hemen sonra bir kez gönderilir).
+    Caps { caps: AgentCaps },
+
     /// DoIP (ISO 13400-2) çerçevesi: operatör ↔ ajan arasında ham bayt olarak taşınır.
     DoipFrame { request_id: u64, frame_hex: String },
 

@@ -1,0 +1,85 @@
+<!-- Operatör arayüzü — örnek (mockup). Gerçek egui uygulaması bu düzene göre yazılacak. -->
+<div style="font-family: var(--font-mono, monospace); color: var(--foreground); max-width: 980px;">
+
+  <div style="display:flex; gap:10px; align-items:center; margin-bottom:14px;">
+    <span style="width:9px;height:9px;border-radius:50%;background:#3ddc84;box-shadow:0 0 0 3px rgba(61,220,132,.18);"></span>
+    <strong style="font-size:15px; letter-spacing:.02em;">Uzak Tuner · Operator</strong>
+    <span style="color:var(--muted-foreground); font-size:12px;">relay.denizligaraj.com · TLS 1.3 · 7 ms</span>
+    <span style="margin-left:auto; font-size:11px; color:var(--muted-foreground); border:1px solid var(--border); padding:2px 8px; border-radius:999px;">v0.1.4</span>
+  </div>
+
+  <div style="display:grid; grid-template-columns: 1.1fr 1fr; gap:12px;">
+
+    <!-- SOL: eşleşme -->
+    <div style="border:1px solid var(--border); border-radius:10px; padding:14px; background:var(--card);">
+      <div style="font-size:11px; letter-spacing:.12em; color:var(--muted-foreground); margin-bottom:10px;">EŞLEŞME KODU</div>
+      <div style="font-size:21px; line-height:1.45; letter-spacing:.06em; word-break:break-all; margin-bottom:12px;">
+        ZZZZZ-QQ7KP-3M4D8-VXN2R-9ELTA-C6HGB-F5JWD-R8SUY-PK3NH-VQ2WZ
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button data-hermes-send="eşleşme kodunu kopyala" style="background:var(--accent); color:var(--background); border:0; padding:8px 14px; border-radius:7px; font:inherit; font-size:12px; cursor:pointer;">Kodu kopyala</button>
+        <button data-hermes-send="yeni lobi oluştur" style="background:transparent; color:var(--foreground); border:1px solid var(--border); padding:8px 14px; border-radius:7px; font:inherit; font-size:12px; cursor:pointer;">Yeni lobi</button>
+        <button data-hermes-send="oturumu kapat" style="background:transparent; color:#ff6b6b; border:1px solid #ff6b6b55; padding:8px 14px; border-radius:7px; font:inherit; font-size:12px; cursor:pointer;">Kapat</button>
+      </div>
+      <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--border); font-size:11px; color:var(--muted-foreground); line-height:1.7;">
+        KURTARMA: <span style="color:var(--foreground);">ZZZZZ-QQ7KP-…|9f2c41ab…</span><br>
+        <span style="opacity:.75;">Kopmada bu satırı yapıştır → aynı lobiye dönersin</span>
+      </div>
+    </div>
+
+    <!-- SAĞ: durum + mod -->
+    <div style="display:grid; gap:12px;">
+
+      <div style="border:1px solid var(--border); border-radius:10px; padding:14px; background:var(--card);">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
+          <span style="font-size:11px; letter-spacing:.12em; color:var(--muted-foreground);">DURUM</span>
+          <span style="font-size:12px; color:#3ddc84;">ajan bağlı · kullanıcı: DenizliGaraj-Asus</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; font-size:12px;">
+          <div><div style="color:var(--muted-foreground); font-size:10px;">RTT</div><strong>7 ms</strong></div>
+          <div><div style="color:var(--muted-foreground); font-size:10px;">AKTARILAN</div><strong>12.4 KB</strong></div>
+          <div><div style="color:var(--muted-foreground); font-size:10px;">KOPMA</div><strong>0</strong></div>
+        </div>
+        <div style="margin-top:12px; height:34px; display:flex; align-items:flex-end; gap:2px;">
+          <div style="flex:1;height:40%;background:var(--accent);opacity:.35;border-radius:2px"></div>
+          <div style="flex:1;height:65%;background:var(--accent);opacity:.45;border-radius:2px"></div>
+          <div style="flex:1;height:30%;background:var(--accent);opacity:.3;border-radius:2px"></div>
+          <div style="flex:1;height:80%;background:var(--accent);opacity:.6;border-radius:2px"></div>
+          <div style="flex:1;height:55%;background:var(--accent);opacity:.45;border-radius:2px"></div>
+          <div style="flex:1;height:95%;background:var(--accent);opacity:.8;border-radius:2px"></div>
+          <div style="flex:1;height:70%;background:var(--accent);opacity:.5;border-radius:2px"></div>
+          <div style="flex:1;height:45%;background:var(--accent);opacity:.4;border-radius:2px"></div>
+          <div style="flex:1;height:60%;background:var(--accent);opacity:.5;border-radius:2px"></div>
+          <div style="flex:1;height:85%;background:var(--accent);opacity:.7;border-radius:2px"></div>
+          <div style="flex:1;height:50%;background:var(--accent);opacity:.45;border-radius:2px"></div>
+          <div style="flex:1;height:35%;background:var(--accent);opacity:.3;border-radius:2px"></div>
+        </div>
+      </div>
+
+      <div style="border:1px solid var(--border); border-radius:10px; padding:14px; background:var(--card);">
+        <div style="font-size:11px; letter-spacing:.12em; color:var(--muted-foreground); margin-bottom:10px;">ADAPTÖR MODU</div>
+        <div style="display:grid; gap:7px; font-size:12px;">
+          <div style="display:flex;justify-content:space-between;padding:6px 9px;border:1px solid var(--accent);border-radius:6px;"><span>● Use as D-PDU (Native)</span><span style="color:var(--muted-foreground)">VAS5054A · 6154A</span></div>
+          <div style="display:flex;justify-content:space-between;padding:6px 9px;border:1px solid var(--border);border-radius:6px;"><span data-hermes-send="mod: D-PDU (VAS6154A compat) seç" style="cursor:pointer;">○ D-PDU (VAS6154A compat)</span><span style="color:var(--muted-foreground)">VCDS · VCTool</span></div>
+          <div style="display:flex;justify-content:space-between;padding:6px 9px;border:1px solid var(--border);border-radius:6px;"><span data-hermes-send="mod: Direct DoIP seç" style="cursor:pointer;">○ Direct DoIP (TCP 13400)</span><span style="color:var(--muted-foreground)">ODIS · ISTA</span></div>
+          <div style="display:flex;justify-content:space-between;padding:6px 9px;border:1px solid var(--border);border-radius:6px;"><span data-hermes-send="mod: Virtual DoIP Adapter seç" style="cursor:pointer;">○ Virtual DoIP Adapter (Wintun)</span><span style="color:var(--muted-foreground)">UDP</span></div>
+          <div style="display:flex;justify-content:space-between;padding:6px 9px;border:1px solid var(--border);border-radius:6px;"><span data-hermes-send="mod: J2534 PassThru seç" style="cursor:pointer;">○ J2534 PassThru 04.04</span><span style="color:var(--muted-foreground)">32/64-bit</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div style="margin-top:12px; border:1px solid var(--border); border-radius:10px; background:var(--card); padding:12px 14px;">
+    <div style="font-size:11px; letter-spacing:.12em; color:var(--muted-foreground); margin-bottom:8px;">OTURUM GÜNLÜĞÜ</div>
+    <div style="font-size:11.5px; line-height:1.85; color:var(--muted-foreground);">
+      <div><span style="opacity:.6">22:14:02</span> lobi açıldı · ZZZZZQQ7KP</div>
+      <div><span style="opacity:.6">22:14:19</span> ajan bağlandı · kimlik doğrulandı (TLS 1.3, exporter HMAC)</div>
+      <div><span style="opacity:.6">22:14:19</span> yerel D-PDU dinleme: 127.0.0.1:27900</div>
+      <div><span style="color:var(--foreground)">22:14:26</span> ModuleConnect 0x0E · resource 77,78 · ComParam 0x7E0 → 0x7E8</div>
+      <div><span style="opacity:.6">22:14:27</span> 22 F1 90 → 62 F1 90 “WVWZZZ1JZX000001” · 19 bayt</div>
+    </div>
+  </div>
+
+</div>

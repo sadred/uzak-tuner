@@ -345,3 +345,39 @@ pub fn dispatch(api: &PassThruApi, env: &J2534Envelope) -> J2534Reply {
 
 /// Sahte vendor için bekleyen yanıt kuyruğu yardımcı tipi (test/fake crate'leri kullanır).
 pub type ReplyQueue = Mutex<VecDeque<Vec<u8>>>;
+
+/// Kayıtlı J2534 PassThru 04.04 cihazları (`HKLM\SOFTWARE\[WOW6432Node\]PassThruSupport.04.04`).
+/// Ad + FunctionLibrary (DLL) döner. Windows dışında boş liste.
+pub fn j2534_devices() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_LOCAL_MACHINE;
+        let mut out: Vec<String> = Vec::new();
+        for path in [
+            "SOFTWARE\\WOW6432Node\\PassThruSupport.04.04",
+            "SOFTWARE\\PassThruSupport.04.04",
+        ] {
+            let Ok(key) = winreg::RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(path) else {
+                continue;
+            };
+            for name in key.enum_keys().flatten() {
+                let dll: String = key
+                    .open_subkey(&name)
+                    .and_then(|k| k.get_value("FunctionLibrary"))
+                    .unwrap_or_default();
+                out.push(if dll.is_empty() {
+                    name
+                } else {
+                    format!("{name} ({})", dll.rsplit('\\').next().unwrap_or(&dll))
+                });
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}

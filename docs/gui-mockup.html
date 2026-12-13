@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Uzak Tuner — GUI mockup</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:22px; background:#0f1115; font-family: "Segoe UI", system-ui, sans-serif; color:#e6e8ee; }
+  h2 { font-size:13px; letter-spacing:.16em; color:#8b93a7; font-weight:600; margin:0 0 8px; }
+  .row { display:flex; gap:18px; align-items:flex-start; }
+  .frame { width:470px; border-radius:12px; overflow:hidden; border:1px solid #262b36; box-shadow:0 12px 30px rgba(0,0,0,.45); }
+  .light .frame { background:#f7f8fa; border-color:#d8dce4; color:#1a1d24; box-shadow:0 12px 30px rgba(20,30,50,.15); }
+  .bar { display:flex; align-items:center; gap:8px; padding:9px 12px; background:#171b23; border-bottom:1px solid #262b36; font-size:12px; }
+  .light .bar { background:#eef1f6; border-color:#d8dce4; }
+  .dot { width:8px;height:8px;border-radius:50%;background:#3ddc84; box-shadow:0 0 0 3px rgba(61,220,132,.15); }
+  .muted { color:#8b93a7; } .light .muted { color:#6b7280; }
+  .pill { margin-left:auto; font-size:10px; border:1px solid #2f3644; padding:1px 8px; border-radius:999px; color:#8b93a7; }
+  .light .pill { border-color:#d8dce4; color:#6b7280; }
+  .body { padding:14px; }
+  .lbl { font-size:10px; letter-spacing:.14em; color:#8b93a7; margin-bottom:6px; } .light .lbl { color:#6b7280; }
+  .code { font-family: ui-monospace, Consolas, monospace; font-size:19px; line-height:1.45; letter-spacing:.05em; word-break:break-all; }
+  .code.small { font-size:15px; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  .btn { display:inline-block; padding:7px 13px; border-radius:7px; font-size:11.5px; }
+  .primary { background:#5b8cff; color:#fff; } .light .primary { background:#2563eb; }
+  .ghost { border:1px solid #2f3644; } .light .ghost { border-color:#c9cfda; }
+  .danger { border:1px solid #ff6b6b55; color:#ff8080; }
+  .grid2 { display:grid; grid-template-columns:1.1fr 1fr; }
+  .stat { font-size:11px; } .stat b { font-size:13px; }
+  .bars { display:flex; align-items:flex-end; gap:2px; height:26px; margin-top:8px; }
+  .bars i { flex:1; background:#5b8cff; opacity:.55; border-radius:1px; }
+  .log { border-top:1px solid #262b36; padding:9px 12px; font-family: ui-monospace, Consolas, monospace; font-size:10.5px; line-height:1.8; color:#8b93a7; }
+  .light .log { border-color:#d8dce4; }
+  .log b { color:#e6e8ee; font-weight:400; } .light .log b { color:#1a1d24; }
+  .sep { border-top:1px solid #262b36; margin:12px 0; } .light .sep { border-color:#d8dce4; }
+  .opt { display:flex; justify-content:space-between; padding:7px 10px; border:1px solid #2f3644; border-radius:7px; font-size:11.5px; margin-bottom:6px; }
+  .light .opt { border-color:#d8dce4; }
+  .opt.sel { border-color:#5b8cff; background:rgba(91,140,255,.08); }
+  .kr { font-size:10.5px; word-break:break-all; }
+</style></head>
+<body>
+<h2>UZAK TUNER — GUI TASARIM ÖRNEKLERİ (operatör + ajan)</h2>
+<div class="row">
+
+  <!-- OPERATÖR A -->
+  <div>
+    <div class="lbl" style="margin-bottom:6px;">OPERATÖR · VARYANT A — PANEL (koyu)</div>
+    <div class="frame">
+      <div class="bar"><span class="dot"></span><b>Uzak Tuner · Operator</b><span class="muted">relay.denizligaraj.com · 7 ms</span><span class="pill">v0.1.4</span></div>
+      <div class="grid2">
+        <div style="padding:14px; border-right:1px solid #262b36;">
+          <div class="lbl">EŞLEŞME KODU</div>
+          <div class="code">ZZZZZ-QQ7KP-3M4D8<br>VXN2R-9ELTA-C6HGB<br>F5JWD-R8SUY-PK3NH<br>VQ2WZ</div>
+          <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="btn primary">Kodu kopyala</span><span class="btn ghost">Yeni lobi</span><span class="btn danger">Kapat</span>
+          </div>
+          <div class="sep"></div>
+          <div class="lbl">KURTARMA</div>
+          <div class="kr mono muted">ZZZZZ-QQ7KP-3M4D8-VXN2R-…|<br>9f2c41ab7d0e5c8830f2b6c4</div>
+        </div>
+        <div style="padding:14px;">
+          <div style="display:flex; justify-content:space-between; font-size:11px;"><span class="muted">DURUM</span><span style="color:#3ddc84;">ajan bağlı</span></div>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;">
+            <div class="stat"><div class="muted" style="font-size:9px;">RTT</div><b>7 ms</b></div>
+            <div class="stat"><div class="muted" style="font-size:9px;">AKTARILAN</div><b>12.4 KB</b></div>
+            <div class="stat"><div class="muted" style="font-size:9px;">KOPMA</div><b>0</b></div>
+          </div>
+          <div class="bars"><i style="height:40%"></i><i style="height:65%"></i><i style="height:30%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:95%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:60%"></i><i style="height:85%"></i><i style="height:50%"></i><i style="height:35%"></i></div>
+          <div class="muted" style="font-size:9.5px; margin-top:10px;">D-PDU/J2534 · 127.0.0.1:27900</div>
+        </div>
+      </div>
+      <div class="log">
+        <div>22:14:19 ajan bağlandı · kimlik doğrulandı (TLS 1.3)</div>
+        <div><b>22:14:26 ModuleConnect 0x0E · resource 77,78 · ComParam 0x7E0→0x7E8</b></div>
+        <div>22:14:27 22 F1 90 → 62 F1 90 “WVWZZZ1JZX000001”</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OPERATÖR B -->
+  <div class="light">
+    <div class="lbl" style="margin-bottom:6px;">OPERATÖR · VARYANT B — ODAK (açık tema)</div>
+    <div class="frame">
+      <div class="bar"><span class="dot"></span><span>bağlı · 7 ms</span><span class="muted">v0.1.4</span><span class="pill">ayarlar</span></div>
+      <div style="padding:30px 16px 22px; text-align:center;">
+        <div class="lbl">MÜŞTERİYE GÖNDER</div>
+        <div class="code" style="margin-top:8px;">ZZZZZ-QQ7KP-3M4D8-VXN2R-9ELTA</div>
+        <div class="code" style="color:#9aa2b1;">C6HGB-F5JWD-R8SUY-PK3NH-VQ2WZ</div>
+        <div style="margin-top:16px;"><span class="btn primary" style="padding:10px 26px; font-size:13px;">Kopyala</span></div>
+        <div class="muted" style="font-size:10.5px; margin-top:10px;">tek dokunuşla panoya · 120 s geçerli</div>
+      </div>
+      <div class="log" style="display:flex; justify-content:space-between;">
+        <span>Mod: D-PDU (Native)</span><span>günlük ▸</span><span>KURTARMA ⧉</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- AJAN -->
+  <div>
+    <div class="lbl" style="margin-bottom:6px;">AJAN — MÜŞTERİ PC'Sİ (koyu)</div>
+    <div class="frame">
+      <div class="bar"><span class="dot"></span><b>Uzak Tuner · Agent</b><span class="muted">teknisyen bağlı</span><span class="pill">v0.1.4</span></div>
+      <div class="body">
+        <div class="lbl">TEKNİSYEN KODU</div>
+        <div class="code small mono" style="border:1px solid #2f3644; border-radius:8px; padding:10px;">ZZZZZ-QQ7KP-3M4D8-VXN2R-9ELTA<br>C6HGB-F5JWD-R8SUY-PK3NH-VQ2WZ</div>
+        <div style="display:flex; gap:6px; margin-top:10px;">
+          <span class="btn primary" style="flex:1; text-align:center;">Bağlan</span><span class="btn ghost">Yapıştır</span>
+        </div>
+        <div class="sep"></div>
+        <div class="lbl">ARACINDAKİ ADAPTÖR</div>
+        <div class="opt"><span>● VAS6154A (D-PDU)</span><span class="muted mono">01.04 · x64</span></div>
+        <div class="opt"><span>○ VAS5054A</span><span class="muted">algılandı</span></div>
+        <div class="opt" style="opacity:.55;"><span>○ J2534 PassThru</span><span class="muted">yok</span></div>
+        <div class="sep"></div>
+        <div style="display:flex; justify-content:space-between; font-size:11px;"><span class="muted">OTURUM</span><span style="color:#3ddc84;">kodlama sürüyor · 4 dk</span></div>
+        <div class="muted" style="font-size:10px; margin-top:6px;">Uyku engellendi · Windows Update duraklatıldı · Dosya/screan erişimi yok</div>
+      </div>
+      <div class="log">
+        <div><b>22:14:19</b> eşleşti · tünel şifreli (uçtan uca)</div>
+        <div>22:14:26 adaptör polling yerel · ağdan yalnız tanı verisi</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body></html>

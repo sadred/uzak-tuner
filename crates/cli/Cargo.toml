@@ -28,3 +28,8 @@ tokio-rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 rustls-pemfile = { workspace = true }
 rand = { workspace = true }
+eframe = { workspace = true, optional = true }
+
+[features]
+default = []
+gui = ["dep:eframe"]
