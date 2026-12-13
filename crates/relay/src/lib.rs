@@ -398,7 +398,10 @@ where
             if protocol_version != RELAY_PROTOCOL_VERSION {
                 return Err(format!("protokol sürümü desteklenmiyor: {protocol_version}"));
             }
-            let verifier = ut_protocol::sha256_hex(resume_token.as_bytes());
+            // İstemci `resume_token` alanında **verifier**'ı (SHA-256 hex) gönderir — CreateLobby
+            // ile aynı biçim. Eskiden burada token metni yeniden hash'leniyordu; bu yüzden
+            // doğrulama asla tutmuyordu (resume sessizce reddediliyordu).
+            let verifier = resume_token.clone();
             let mut map = state.lobbies.lock().await;
             let l = map.get_mut(&route).ok_or("lobi bulunamadı")?;
             if l.resume_verifier != verifier {

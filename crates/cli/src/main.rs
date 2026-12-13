@@ -84,6 +84,7 @@ struct Opts {
     passthru: Option<String>,
     doip_listen: Option<String>,
     doip_target: Option<String>,
+    resume: Option<String>,
 }
 
 fn parse_opts(args: &[String]) -> Opts {
@@ -99,6 +100,7 @@ fn parse_opts(args: &[String]) -> Opts {
         passthru: None,
         doip_listen: None,
         doip_target: None,
+        resume: None,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -114,6 +116,7 @@ fn parse_opts(args: &[String]) -> Opts {
             "--passthru" => o.passthru = it.next().cloned(),
             "--doip-listen" => o.doip_listen = it.next().cloned(),
             "--doip-target" => o.doip_target = it.next().cloned(),
+            "--resume" => o.resume = it.next().cloned(),
             _ => {}
         }
     }
@@ -125,23 +128,52 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
     let (ws, _) = ws_connect(&o.relay).await?;
     let mut ws = ws;
 
-    let resume = ResumeToken::generate();
-    let create = RelayClientMsg::CreateLobby {
-        protocol_version: RELAY_PROTOCOL_VERSION,
-        resume_verifier: resume.verifier_hex(),
+    // --resume "EŞLEŞMEKODU|VERIFIERHEX": kopan oturuma aynı lobiyle geri dön.
+    let (route, secret, verifier_hex, resumed) = match o.resume.as_deref() {
+        Some(r) => {
+            let (code_part, ver) = r
+                .split_once('|')
+                .ok_or_else(|| anyhow!("--resume biçimi: <PAIRING KODU>|<VERIFIER>"))?;
+            let (route, secret) = parse_pairing_code(code_part)?;
+            let msg = RelayClientMsg::ResumeLobby {
+                protocol_version: RELAY_PROTOCOL_VERSION,
+                route: route.as_str().to_string(),
+                resume_token: ver.to_string(),
+            };
+            ws.send(Message::Text(serde_json::to_string(&msg)?)).await?;
+            match next_json(&mut ws).await? {
+                RelayServerMsg::LobbyResumed { route } => {
+                    println!("oturum devam ediyor: {route}");
+                }
+                RelayServerMsg::Error { message } => bail!("devam edilemedi: {message}"),
+                other => bail!("beklenmeyen relay yanıtı: {other:?}"),
+            }
+            (route, secret, ver.to_string(), true)
+        }
+        None => {
+            let token = ResumeToken::generate();
+            let create = RelayClientMsg::CreateLobby {
+                protocol_version: RELAY_PROTOCOL_VERSION,
+                resume_verifier: token.verifier_hex(),
+            };
+            ws.send(Message::Text(serde_json::to_string(&create)?)).await?;
+            let route = match next_json(&mut ws).await? {
+                RelayServerMsg::LobbyCreated { route } => Route::parse(&route)?,
+                RelayServerMsg::Error { message } => bail!("relay hatası: {message}"),
+                other => bail!("beklenmeyen relay yanıtı: {other:?}"),
+            };
+            (route, PairingSecret::generate(), token.verifier_hex(), false)
+        }
     };
-    ws.send(Message::Text(serde_json::to_string(&create)?)).await?;
 
-    let route = match next_json(&mut ws).await? {
-        RelayServerMsg::LobbyCreated { route } => Route::parse(&route)?,
-        RelayServerMsg::Error { message } => bail!("relay hatası: {message}"),
-        other => bail!("beklenmeyen relay yanıtı: {other:?}"),
-    };
-
-    let secret = PairingSecret::generate();
     let code = format_pairing_code(&route, &secret);
     println!("PAIRING CODE: {code}");
     println!("(sadece ilk 10 karakter relay'e gitti: {route})");
+    // Kurtarma: bu satırı sakla → kopmada `--resume "<kod>|<verifier>"` ile aynı lobiye dönülür.
+    println!("KURTARMA: {code}|{verifier_hex}");
+    if resumed {
+        println!("(devam eden oturum — ajan zaten bağlıysa beklemeden sürer)");
+    }
     if let Some(tx) = announce {
         let _ = tx.send(code);
     }
@@ -201,45 +233,18 @@ async fn operator_session(o: Opts, announce: Option<tokio::sync::oneshot::Sender
     Ok(ok)
 }
 
-async fn agent_session(o: Opts) -> Result<u64> {
-    let code = o.code.clone().ok_or_else(|| anyhow!("--code gerekli"))?;
-    let (route, secret) = parse_pairing_code(&code)?;
+/// Ajan bağımlılıkları: vendor DLL / 32-bit helper / PassThru DLL / DoIP köprüsü.
+///
+/// Bağlantıdan bağımsız yüklendiği için kopma-sonrası yeniden bağlanmada yeniden yüklenmez
+/// (vendor DLL durumu korunur, cihaz yeniden açılmaz).
+struct AgentDeps {
+    helper: Option<ut_agent::HelperClient>,
+    vendor: Option<ut_agent::VendorApi>,
+    passthru: Option<ut_agent::PassThruApi>,
+    doip: Option<ut_agent::DoipLink>,
+}
 
-    let (ws, _) = ws_connect(&o.relay).await?;
-    let mut ws = ws;
-    let join = RelayClientMsg::JoinLobby {
-        protocol_version: RELAY_PROTOCOL_VERSION,
-        route: route.as_str().to_string(),
-    };
-    ws.send(Message::Text(serde_json::to_string(&join)?)).await?;
-
-    loop {
-        match next_json(&mut ws).await? {
-            RelayServerMsg::LobbyJoined { role } => println!("lobiye katıldı: {role}"),
-            RelayServerMsg::PeerJoined { role } => {
-                println!("eşleşti: {role} bağlandı");
-                break;
-            }
-            RelayServerMsg::Error { message } => bail!("relay hatası: {message}"),
-            other => println!("relay: {other:?}"),
-        }
-    }
-
-    let (acceptor, _) = ut_secure::tls_pair()?;
-    let io = WsIo::spawn(ws);
-    let tls = acceptor.accept(io).await.context("TLS kabul")?;
-    let exporter = ut_secure::exporter_server(tls.get_ref().1)?;
-    let mut tls = tls;
-
-    let cfg = AuthConfig {
-        secret,
-        route: route.as_str().to_string(),
-        role: Role::Agent,
-        name: o.name.clone(),
-    };
-    let peer = ut_secure::handshake(&mut tls, &cfg, &exporter).await?;
-    println!("kimlik doğrulandı: {} ({})", peer.name, peer.role);
-
+fn load_agent_deps(o: &Opts) -> Result<AgentDeps> {
     let mut helper = match (o.helper.as_deref(), o.vendor.as_deref()) {
         (Some("auto"), _) => {
             // Kendi mimarimize uymayan ilk kurulu provider'ı x86 helper ile kullan.
@@ -305,6 +310,50 @@ async fn agent_session(o: Opts) -> Result<u64> {
         println!("DoIP geçidi hedefi: {addr}");
     }
 
+    Ok(AgentDeps { helper, vendor, passthru, doip })
+}
+
+/// Tek bağlantı ömrü: relay'e bağlan, kimlik doğrula, istekleri sun.
+/// Kanal koptuğunda `Err` döner; `agent_session` yeniden dener.
+async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
+    let code = o.code.clone().ok_or_else(|| anyhow!("--code gerekli"))?;
+    let (route, secret) = parse_pairing_code(&code)?;
+
+    let (ws, _) = ws_connect(&o.relay).await?;
+    let mut ws = ws;
+    let join = RelayClientMsg::JoinLobby {
+        protocol_version: RELAY_PROTOCOL_VERSION,
+        route: route.as_str().to_string(),
+    };
+    ws.send(Message::Text(serde_json::to_string(&join)?)).await?;
+
+    loop {
+        match next_json(&mut ws).await? {
+            RelayServerMsg::LobbyJoined { role } => println!("lobiye katıldı: {role}"),
+            RelayServerMsg::PeerJoined { role } => {
+                println!("eşleşti: {role} bağlandı");
+                break;
+            }
+            RelayServerMsg::Error { message } => bail!("relay hatası: {message}"),
+            other => println!("relay: {other:?}"),
+        }
+    }
+
+    let (acceptor, _) = ut_secure::tls_pair()?;
+    let io = WsIo::spawn(ws);
+    let tls = acceptor.accept(io).await.context("TLS kabul")?;
+    let exporter = ut_secure::exporter_server(tls.get_ref().1)?;
+    let mut tls = tls;
+
+    let cfg = AuthConfig {
+        secret,
+        route: route.as_str().to_string(),
+        role: Role::Agent,
+        name: o.name.clone(),
+    };
+    let peer = ut_secure::handshake(&mut tls, &cfg, &exporter).await?;
+    println!("kimlik doğrulandı: {} ({})", peer.name, peer.role);
+
     let mut framed = FramedStream::new(tls);
     let mut served = 0u64;
     loop {
@@ -316,7 +365,7 @@ async fn agent_session(o: Opts) -> Result<u64> {
                     .await?;
             }
             Ok(Ok(AppMsg::DoipFrame { request_id, frame_hex })) => {
-                let reply_hex = match (doip.as_mut(), ut_protocol::hex_decode(&frame_hex)) {
+                let reply_hex = match (deps.doip.as_mut(), ut_protocol::hex_decode(&frame_hex)) {
                     (Some(link), Some(raw)) => match link.exchange(&raw) {
                         Ok(bytes) => ut_protocol::hex_encode(&bytes),
                         Err(e) => {
@@ -338,7 +387,7 @@ async fn agent_session(o: Opts) -> Result<u64> {
                     .await?;
             }
             Ok(Ok(AppMsg::J2534Call { session_id, request_id, rpc_hex })) => {
-                let reply_hex = match j2534_reply(&rpc_hex, passthru.as_ref()) {
+                let reply_hex = match j2534_reply(&rpc_hex, deps.passthru.as_ref()) {
                     Ok(h) => h,
                     Err(e) => {
                         eprintln!("ajan J2534 hatası: {e}");
@@ -350,7 +399,7 @@ async fn agent_session(o: Opts) -> Result<u64> {
                     .await?;
             }
             Ok(Ok(AppMsg::RpcCall { session_id, request_id, rpc_hex })) => {
-                let reply = match dpdu_agent_reply(&rpc_hex, vendor.as_ref(), helper.as_mut()) {
+                let reply = match dpdu_agent_reply(&rpc_hex, deps.vendor.as_ref(), deps.helper.as_mut()) {
                     Ok(h) => AppMsg::RpcReply { session_id, request_id, rpc_hex: h },
                     Err(e) => AppMsg::Error { message: format!("ajan D-PDU: {e}") },
                 };
@@ -364,7 +413,29 @@ async fn agent_session(o: Opts) -> Result<u64> {
             Ok(Err(_)) | Err(_) => break,
         }
     }
-    Ok(served)
+    Ok(())
+}
+
+async fn agent_session(o: Opts) -> Result<u64> {
+    let mut deps = load_agent_deps(&o)?;
+    let mut attempt = 0u32;
+    loop {
+        attempt += 1;
+        match agent_serve(&o, &mut deps).await {
+            Ok(()) => return Ok(0),
+            Err(e) => {
+                if attempt >= 5 {
+                    return Err(e.context("5 denemeden sonra relay'e bağlanılamadı"));
+                }
+                let wait = 1u64 << attempt.min(4); // 2, 4, 8, 16 s
+                println!(
+                    "bağlantı koptu ({e}); {wait} s sonra yeniden deneniyor (deneme {attempt}/5)"
+                );
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                deps.doip.as_mut().map(|d| d.reset());
+            }
+        }
+    }
 }
 
 async fn next_json(
@@ -409,6 +480,7 @@ async fn selftest(pings: u64) -> Result<()> {
             passthru: None,
             doip_listen: None,
             doip_target: None,
+            resume: None,
         },
         Some(code_tx),
     ));
@@ -431,6 +503,7 @@ async fn selftest(pings: u64) -> Result<()> {
         passthru: None,
         doip_listen: None,
         doip_target: None,
+        resume: None,
     }));
 
     let (op_res, ag_res) = tokio::join!(op, ag);
@@ -1396,7 +1469,7 @@ async fn main() -> Result<()> {
         "agent" => {
             let o = parse_opts(rest);
             let n = agent_session(o).await?;
-            println!("toplam {n} istek sunuldu");
+            println!("ajan oturumu kapandı ({n} istek)");
             Ok(())
         }
         "selftest" => {
