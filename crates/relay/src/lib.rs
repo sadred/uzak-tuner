@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Mutex};
-use tokio_tungstenite::tungstenite::http::{Response, StatusCode};
 use tokio_tungstenite::tungstenite::Message;
 use ut_protocol::{Role, Route, RelayClientMsg, RelayServerMsg, RELAY_PROTOCOL_VERSION};
 
@@ -82,14 +81,6 @@ pub async fn serve(
         let st = state.clone();
         let acc = acceptor.clone();
         tokio::spawn(async move {
-            // `/health`: HTTP sağlık isteği WS el sıkışmasına girmeden yanıtlanır.
-            // TLS açıksa ilk bayt 0x16 (ClientHello) ise TLS yoluna gidilir, `GET` ise sağlık.
-            if is_health_request(&sock).await {
-                if let Err(e) = serve_health(&mut sock).await {
-                    eprintln!("sağlık kontrolü {peer}: {e}");
-                }
-                return;
-            }
             match acc {
                 Some(a) => match a.accept(sock).await {
                     Ok(tls) => {
@@ -145,46 +136,153 @@ async fn is_health_request(sock: &TcpStream) -> bool {
     method == "GET" && path.starts_with("/health")
 }
 
-/// Sağlık isteğini yanıtlar (200 `ok`). Diğer yollar 404.
-async fn serve_health(sock: &mut TcpStream) -> std::io::Result<()> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut req = vec![0u8; 512];
-    let n = match tokio::time::timeout(Duration::from_secs(2), sock.read(&mut req)).await {
-        Ok(Ok(n)) => n,
-        _ => 0,
-    };
-    let line = String::from_utf8_lossy(&req[..n]).lines().next().unwrap_or("").to_string();
-    let (status, body) = if line.contains("/health") {
-        ("200 OK", "ok")
-    } else {
-        ("404 Not Found", "not found")
-    };
-    let resp = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    sock.write_all(resp.as_bytes()).await?;
-    let _ = sock.shutdown().await;
-    Ok(())
+/// Başı okunmuş akış: tampondaki baytlar önce, sonra alt akış.
+struct PrefixedStream<S> {
+    prefix: Vec<u8>,
+    pos: usize,
+    inner: S,
+}
+
+impl<S: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for PrefixedStream<S> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        if self.pos < self.prefix.len() {
+            let n = (self.prefix.len() - self.pos).min(buf.remaining());
+            let start = self.pos;
+            buf.put_slice(&self.prefix[start..start + n]);
+            self.pos += n;
+            return std::task::Poll::Ready(Ok(()));
+        }
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl<S: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for PrefixedStream<S> {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+/// İstek başlığını okur (en çok 8 KiB, 5 s). Dönen baytlar `PrefixedStream` ile geri verilir.
+async fn read_http_head<S>(sock: &mut S) -> std::io::Result<Vec<u8>>
+where
+    S: tokio::io::AsyncRead + Unpin,
+{
+    use tokio::io::AsyncReadExt;
+    let mut head: Vec<u8> = Vec::with_capacity(1024);
+    let mut byte = [0u8; 1];
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if head.len() >= 8192 || tokio::time::Instant::now() >= deadline {
+            return Ok(head);
+        }
+        match tokio::time::timeout(Duration::from_millis(200), sock.read(&mut byte)).await {
+            Ok(Ok(0)) => return Ok(head),
+            Ok(Ok(_)) => {
+                head.push(byte[0]);
+                if head.ends_with(b"\r\n\r\n") {
+                    return Ok(head);
+                }
+            }
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                if !head.is_empty() {
+                    return Ok(head);
+                }
+            }
+        }
+    }
+}
+
+fn header_value<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        if k.trim().eq_ignore_ascii_case(name) {
+            Some(v.trim())
+        } else {
+            None
+        }
+    })
 }
 
 /// Tek WebSocket bağlantısını işler (düz TCP veya TLS akışı).
-pub async fn handle_conn<S>(sock: S, state: Arc<RelayState>) -> Result<()>
+pub async fn handle_conn<S>(mut sock: S, state: Arc<RelayState>) -> Result<()>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
-    let ws = match tokio_tungstenite::accept_hdr_async(sock, |req: &tokio_tungstenite::tungstenite::handshake::server::Request, resp: Response<()>| {
-        if req.uri().path() == "/health" {
-            let mut r = Response::new(Some("ok".to_string()));
-            *r.status_mut() = StatusCode::OK;
-            return Err(r);
-        }
-        Ok(resp)
-    })
-    .await
-    {
+    // --- HTTP başlığını oku ve karar ver -------------------------------------
+    let head = read_http_head(&mut sock).await?;
+    let head_txt = String::from_utf8_lossy(&head).to_string();
+    let first_line = head_txt.lines().next().unwrap_or("").to_string();
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    let wants_upgrade = header_value(&head_txt, "upgrade")
+        .map(|v| v.eq_ignore_ascii_case("websocket"))
+        .unwrap_or(false);
+
+    if method == "GET" && path.starts_with("/health") {
+        let body = "ok";
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        use tokio::io::AsyncWriteExt;
+        sock.write_all(resp.as_bytes()).await?;
+        let _ = sock.shutdown().await;
+        return Ok(());
+    }
+
+    if !wants_upgrade {
+        // Yükseltme yok: ters vekil/istemci ne olduğunu anlasın (502 yerine anlamlı kod).
+        let (code, msg) = if path.starts_with("/ws") {
+            (
+                "426 Upgrade Required",
+                "bu uç nokta WebSocket yükseltmesi bekler (Upgrade: websocket)",
+            )
+        } else {
+            ("404 Not Found", "yalnız /ws ve /health")
+        };
+        let resp = format!(
+            "HTTP/1.1 {code}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            msg.len(),
+            msg
+        );
+        use tokio::io::AsyncWriteExt;
+        println!("HTTP reddi: {first_line} → {code}");
+        sock.write_all(resp.as_bytes()).await?;
+        let _ = sock.shutdown().await;
+        return Ok(());
+    }
+
+    // Yükseltme var: okunan başlığı geri vererek tungstenite'e devret.
+    let prefixed = PrefixedStream { prefix: head, pos: 0, inner: sock };
+    let ws = match tokio_tungstenite::accept_async(prefixed).await {
         Ok(w) => w,
-        Err(_) => return Ok(()), // health probe veya bozuk handshake
+        Err(e) => {
+            eprintln!("WS el sıkışması başarısız ({first_line}): {e}");
+            return Ok(());
+        }
     };
 
     let (mut sink, mut stream) = ws.split();
@@ -374,32 +472,33 @@ impl RelayState {
 mod tests {
     use super::*;
 
-    /// `/ws` yükseltmesi sağlık sayılmamalı; `/health` sayılmalı (404 regresyonu).
+    /// HTTP katmanı: /health → 200, yükseltmesiz /ws → 426, başka yol → 404.
+    /// (Eskiden bunlar sessizce kapatılıyordu; ters vekil 502 görüyordu.)
     #[tokio::test]
-    async fn health_detection_distinguishes_ws_and_health() {
-        async fn probe(request: &'static str) -> bool {
-            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let addr = listener.local_addr().unwrap();
-            tokio::spawn(async move {
-                let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
-                use tokio::io::AsyncWriteExt;
-                c.write_all(request.as_bytes()).await.unwrap();
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            });
-            let (sock, _) = listener.accept().await.unwrap();
-            is_health_request(&sock).await
-        }
-        assert!(
-            probe("GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n\r\n").await == false,
-            "/ws sağlık isteği sayıldı"
-        );
-        assert!(
-            probe("GET /health HTTP/1.1\r\nHost: x\r\n\r\n").await,
-            "/health tanınmadı"
-        );
-    }
+    async fn http_layer_answers_with_real_status_codes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    use super::*;
+        async fn request(raw: &'static str) -> String {
+            let (mut client, server) = tokio::io::duplex(8192);
+            let state = Arc::new(RelayState::default());
+            tokio::spawn(async move {
+                let _ = handle_conn(server, state).await;
+            });
+            client.write_all(raw.as_bytes()).await.unwrap();
+            let mut buf = vec![0u8; 256];
+            let n = client.read(&mut buf).await.unwrap_or(0);
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        }
+
+        let health = request("GET /health HTTP/1.1\r\nHost: x\r\n\r\n").await;
+        assert!(health.starts_with("HTTP/1.1 200"), "health: {health}");
+
+        let ws_plain = request("GET /ws HTTP/1.1\r\nHost: x\r\n\r\n").await;
+        assert!(ws_plain.starts_with("HTTP/1.1 426"), "yükseltmesiz /ws: {ws_plain}");
+
+        let other = request("GET /robots.txt HTTP/1.1\r\nHost: x\r\n\r\n").await;
+        assert!(other.starts_with("HTTP/1.1 404"), "başka yol: {other}");
+    }
 
     #[tokio::test]
     async fn create_join_and_binary_forward() {
