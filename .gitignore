@@ -21,3 +21,6 @@ safe-tuner*/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Workflow dosyası: gh token `workflow` scope isteyene kadar yerelde tutuluyor
+.github/workflows/
