@@ -252,7 +252,8 @@ where
             let paired = map.values().filter(|l| l.operator.is_some() && l.agent.is_some()).count();
             format!(
                 "{{\"version\":\"{}\",\"uptime_s\":{},\"lobbies\":{},\"paired\":{}}}",
-                env!("CARGO_PKG_VERSION"),
+                std::env::var("UT_RELAY_VERSION")
+                    .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string()),
                 START.get().map(|t| t.elapsed().as_secs()).unwrap_or(0),
                 lobbies,
                 paired

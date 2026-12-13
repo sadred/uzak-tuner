@@ -19,6 +19,7 @@ services:
     environment:
       UT_RELAY_ADDR: "0.0.0.0:8787"
       UT_RELAY_HEALTH_ADDR: "127.0.0.1:8787"
+      UT_RELAY_VERSION: "${UT_VERSION:-0.1.4}"
       # --- İsteğe bağlı: relay kendi TLS'ini açsın (nginx yoksa) ---
       # UT_RELAY_TLS_CERT: "/certs/fullchain.pem"
       # UT_RELAY_TLS_KEY: "/certs/privkey.pem"
