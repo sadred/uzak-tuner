@@ -99,6 +99,8 @@ bash abi-e2e.sh           # C ABI: refs/abi-harness.exe (pdu_api.h yapılarıyla
 bash uds-e2e.sh           # UDS: C harness -> DLL -> tünel -> ajan -> vendor (22 F1 90 -> 62 F1 90 + VIN)
 bash j2534-e2e.sh         # J2534: C harness -> PassThru_Remote -> tünel -> ajan -> sahte PassThru
 bash wss-e2e.sh           # TLS: relay kendi sertifikasıyla wss, istemci özel CA ile doğrular
+bash remote-e2e.sh        # CANLIDA: C harness -> proxy -> tünel -> wss://relay.denizligaraj.com -> ajan -> vendor
+bash resume-e2e.sh        # kopmada devam: operatör ölür, ajan bekler, KURTARMA ile dönülür
 bash doip-e2e.sh          # DoIP: istemci -> operatör varlığı (13450) -> tünel -> ajan -> sahte geçit (13451)
 ./target/debug/uzak-tuner.exe net-adapter --selftest      # sanal adaptör boru hattı (sürücüsüz)
 ./target/debug/uzak-tuner.exe net-adapter --dll refs/wintun/wintun.dll   # FFI + sürücü durumu
@@ -135,3 +137,15 @@ cargo run -p ut-cli -- agent --relay ws://127.0.0.1:8787/ws --code <KOD>
 Relay ortam değişkenleri: `UT_RELAY_ADDR` (varsayılan `0.0.0.0:8787`), `UT_RELAY_TLS_CERT`/`UT_RELAY_TLS_KEY`
 (verilirse relay kendi TLS'ini açar), `UT_RELAY_HEALTH_ADDR` (`--healthcheck` için).
 İstemci: `--relay` > `UT_RELAY_URL` > derleme varsayılanı; özel CA için `UT_CA_FILE`.
+
+## Oturum dayanıklılığı
+
+| Öğe | Davranış |
+|---|---|
+| `KURTARMA: <kod>\|<verifier>` | Operatör her açılışta basar; saklanırsa kopmada aynı lobiye dönülür |
+| `operator --resume "<kod>\|<verifier>"` | Aynı lobiye yeniden bağlanır (relay `ResumeLobby`) |
+| `agent` (varsayılan) | Kanal koparsa 2/4/8/16 s bekleyip 5 kez yeniden bağlanır; vendor DLL yeniden yüklenmez |
+| `agent --once` | Tek oturum: kopmada çıkar (betikler/testler bunu kullanır) |
+
+Relay `ResumeLobby` doğrulaması düzeltildi: istemci 64 hex **verifier** gönderir, relay eskiden
+token metnini yeniden hash'leyip hiç eşleşmiyordu.

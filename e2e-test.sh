@@ -25,7 +25,7 @@ done
 if [ -z "$CODE" ]; then echo "KOD ALINAMADI"; cat op.log; kill $RELAY_PID $OP_PID 2>/dev/null; exit 1; fi
 echo "kod: ${CODE:0:24}…"
 
-$BIN/uzak-tuner agent --relay "$RELAY" --code "$CODE" > ag.log 2>&1 &
+$BIN/uzak-tuner agent --relay "$RELAY" --code "$CODE" --once > ag.log 2>&1 &
 AG_PID=$!
 
 wait $OP_PID; OP_RC=$?
@@ -43,7 +43,7 @@ for _ in $(seq 1 40); do
   [ -n "$CODE2" ] && break
   sleep 0.5
 done
-$BIN/uzak-tuner agent --relay "$RELAY" --code "${CODE2%?}A" > ag2.log 2>&1 &
+$BIN/uzak-tuner agent --relay "$RELAY" --code "${CODE2%?}A" --once > ag2.log 2>&1 &
 AG2_PID=$!
 wait $OP2_PID; OP2_RC=$?
 wait $AG2_PID; AG2_RC=$?

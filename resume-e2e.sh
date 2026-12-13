@@ -34,7 +34,7 @@ sleep 1
 echo "2) operatör öldürüldü (çökme simülasyonu)"
 
 # 3) Ajan kodla bağlanır ve operatörü bekler
-$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" > agB.log 2>&1 &
+$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" --once > agB.log 2>&1 &
 AG=$!
 sleep 2
 echo "3) ajan bağlandı, operatör bekleniyor"

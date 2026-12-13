@@ -46,7 +46,7 @@ if [ -z "$CODE" ]; then
   echo "KOD YOK"; cat op.log
   kill $RELAY_PID $OP_PID 2>/dev/null; exit 1
 fi
-UT_CA_FILE=certs/ca.pem $BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" > ag.log 2>&1 &
+UT_CA_FILE=certs/ca.pem $BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" --once > ag.log 2>&1 &
 AG_PID=$!
 
 wait $OP_PID 2>/dev/null

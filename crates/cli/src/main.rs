@@ -85,6 +85,7 @@ struct Opts {
     doip_listen: Option<String>,
     doip_target: Option<String>,
     resume: Option<String>,
+    once: bool,
 }
 
 fn parse_opts(args: &[String]) -> Opts {
@@ -101,6 +102,7 @@ fn parse_opts(args: &[String]) -> Opts {
         doip_listen: None,
         doip_target: None,
         resume: None,
+        once: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -117,6 +119,7 @@ fn parse_opts(args: &[String]) -> Opts {
             "--doip-listen" => o.doip_listen = it.next().cloned(),
             "--doip-target" => o.doip_target = it.next().cloned(),
             "--resume" => o.resume = it.next().cloned(),
+            "--once" => o.once = true,
             _ => {}
         }
     }
@@ -418,6 +421,11 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps) -> Result<()> {
 
 async fn agent_session(o: Opts) -> Result<u64> {
     let mut deps = load_agent_deps(&o)?;
+    if o.once {
+        // Tek oturum: kopmada yeniden bağlanma (betikler/testler için).
+        agent_serve(&o, &mut deps).await?;
+        return Ok(0);
+    }
     let mut attempt = 0u32;
     loop {
         attempt += 1;
@@ -481,6 +489,7 @@ async fn selftest(pings: u64) -> Result<()> {
             doip_listen: None,
             doip_target: None,
             resume: None,
+            once: false,
         },
         Some(code_tx),
     ));
@@ -504,6 +513,7 @@ async fn selftest(pings: u64) -> Result<()> {
         doip_listen: None,
         doip_target: None,
         resume: None,
+        once: false,
     }));
 
     let (op_res, ag_res) = tokio::join!(op, ag);

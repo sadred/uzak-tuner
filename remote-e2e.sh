@@ -28,7 +28,7 @@ if [ -z "$CODE" ]; then
 fi
 echo "eşleşme kodu alındı"
 
-$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" \
+$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" --once \
   --vendor "$(cygpath -w "$BIN/fake_pduapi.dll")" > "ag-remote.log" 2>&1 &
 AG_PID=$!
 sleep 3

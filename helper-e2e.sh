@@ -29,7 +29,7 @@ for _ in $(seq 1 40); do
 done
 [ -z "$CODE" ] && { echo "KOD YOK"; cat op.log; kill $RELAY_PID $OP_PID 2>/dev/null; exit 1; }
 
-$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" \
+$BIN/uzak-tuner.exe agent --relay "$RELAY" --code "$CODE" --once \
   --helper "$(cygpath -w "$HELPER")" --vendor "$(cygpath -w "$VENDOR")" > ag.log 2>&1 &
 AG_PID=$!
 sleep 2
