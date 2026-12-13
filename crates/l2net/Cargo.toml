@@ -1,0 +1,12 @@
+[package]
+name = "ut-l2net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8"

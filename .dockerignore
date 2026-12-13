@@ -1,0 +1,12 @@
+# Derleme bağlamını küçük tut: yalnız kaynak + manifest gerekir.
+target/
+**/target/
+.git/
+.github/
+certs/
+*.log
+operator/
+agent-win/
+refs/
+deploy/
+tests-logs/

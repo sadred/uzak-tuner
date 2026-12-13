@@ -1,0 +1,12 @@
+[package]
+name = "ut-fake-vendor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "fake_pduapi"
+crate-type = ["cdylib"]
+
+[dependencies]
+ut-dpdu-abi = { path = "../dpdu-abi" }

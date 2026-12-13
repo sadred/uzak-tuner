@@ -1,0 +1,12 @@
+[package]
+name = "ut-fake-passthru"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "fake_passthru"
+crate-type = ["cdylib"]
+
+[dependencies]
+ut-dpdu-api = { path = "../dpdu-api" }

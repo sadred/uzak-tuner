@@ -1,0 +1,30 @@
+[package]
+name = "ut-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "uzak-tuner"
+path = "src/main.rs"
+
+[dependencies]
+ut-protocol = { path = "../protocol" }
+ut-secure = { path = "../secure" }
+ut-relay = { path = "../relay" }
+ut-dpdu-api = { path = "../dpdu-api" }
+ut-doip = { path = "../doip" }
+ut-l2net = { path = "../l2net" }
+ut-driver = { path = "../driver" }
+ut-agent = { path = "../agent" }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
+futures-util = { workspace = true }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls-pki-types = { workspace = true }
+rustls-pemfile = { workspace = true }
+rand = { workspace = true }

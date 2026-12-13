@@ -1,0 +1,49 @@
+# Uzak Tuner relay — docker compose (Linux sunucu / TrueNAS SCALE "Custom App")
+#
+# Kullanım (Linux):
+#   cp .env.example .env && docker compose up -d
+# TrueNAS SCALE 24.10+: Apps → Install → Custom App → bu YAML'ı yapıştır (env bloğunu düzenle).
+#
+# Alan adı: wss://relay.denizligaraj.com/ws (nginx 127.0.0.1:8787'ye proxy'ler)
+# Portlar: konteyner içinde 8787 (UT_RELAY_ADDR), host'a 127.0.0.1:8787 olarak yayınlanır.
+# Dışarıya yalnız nginx (443) açılır; 8787 internete kapalı kalır.
+# TLS: bu dosya relay'i DÜZ ws:// olarak 8787'de yayınlar. Üretimde TLS'i nginx sonlandırır
+# (deploy/nginx/uzak-tuner.conf). Relay'e TLS yüklemek isterseniz .env içindeki
+# UT_RELAY_TLS_CERT/KEY satırlarını açın ve 8788:8788 portunu kullanın.
+
+services:
+  relay:
+    image: ${UT_IMAGE:-ghcr.io/sadred/uzak-tuner-relay:0.1.0}
+    container_name: uzak-tuner-relay
+    restart: unless-stopped
+    environment:
+      UT_RELAY_ADDR: "0.0.0.0:8787"
+      UT_RELAY_HEALTH_ADDR: "127.0.0.1:8787"
+      # --- İsteğe bağlı: relay kendi TLS'ini açsın (nginx yoksa) ---
+      # UT_RELAY_TLS_CERT: "/certs/fullchain.pem"
+      # UT_RELAY_TLS_KEY: "/certs/privkey.pem"
+    ports:
+      - "${UT_BIND:-127.0.0.1}:${UT_PORT:-8787}:8787"
+    # volumes:
+    #   - /mnt/tank/apps/uzak-tuner/certs:/certs:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ut-relay", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Relay durumsuz: lobiler RAM'de. Yeniden başlatma aktif oturumları düşürür.
+    deploy:
+      resources:
+        limits:
+          memory: 256M

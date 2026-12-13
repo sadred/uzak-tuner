@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/doip",
+    "crates/l2net",
+    "crates/secure",
+    "crates/relay",
+    "crates/dpdu-api",
+    "crates/dpdu-abi",
+    "crates/dpdu-proxy",
+    "crates/driver",
+    "crates/fake-vendor",
+    "crates/agent",
+    "crates/helper",
+    "crates/fake-passthru",
+    "crates/j2534-proxy",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Denizli Garaj"]
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+sha2 = "0.10"
+hmac = "0.12"
+base64 = "0.22"
+hex = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = "0.13"
+rustls-pki-types = "1"
+rustls-pemfile = "2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"

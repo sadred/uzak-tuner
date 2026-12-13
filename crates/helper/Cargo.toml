@@ -1,0 +1,14 @@
+[package]
+name = "ut-dpdu-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ut-dpdu-helper"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+ut-dpdu-api = { path = "../dpdu-api" }
+ut-agent = { path = "../agent" }

@@ -1,0 +1,12 @@
+[package]
+name = "ut-j2534-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "PassThru_Remote_x64"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ut-dpdu-api = { path = "../dpdu-api" }

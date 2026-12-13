@@ -1,0 +1,23 @@
+# Rust
+target/
+
+# Test çıktıları / sertifikalar (asla commit edilmez)
+certs/
+*.log
+*.pem
+*.csr
+*.srl
+
+# Üçüncü taraf ikililer (Wintun imzalı DLL — projeye dahil edilmez, indirilir)
+refs/wintun/
+
+# Referans üründen çıkarılan dosyalar (telif: yayınlanmaz)
+operator/
+agent-win/
+safe-tuner*/
+
+# Editör/OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
