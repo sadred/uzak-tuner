@@ -15,6 +15,71 @@ deploy/
 
 ---
 
+---
+
+## 0. İmaj yoksa uygulama listede görünmez
+
+TrueNAS "Apps" listesinde relay'i göremezsiniz çünkü **henüz bir imaj yok**; uygulama ancak
+`image:` satırındaki imaj çekilebilir olduğunda kurulur. İki yol var:
+
+### A) TrueNAS üzerinde doğrudan derle (registry gerekmez) — en hızlı
+
+TrueNAS kabuğunda (root):
+
+```bash
+# 1) Kaynağı çek (dataset yolunu kendine göre değiştir)
+mkdir -p /mnt/tank/apps && cd /mnt/tank/apps
+git clone https://github.com/sadred/uzak-tuner.git
+cd uzak-tuner
+
+# 2) İmajı derle (ilk seferde rust imajı iner: ~1 GB, 5-10 dk)
+docker build -f deploy/relay/Dockerfile -t uzak-tuner-relay:0.1.0 .
+
+# 3) Doğrula
+docker images | grep uzak-tuner-relay
+docker run --rm -p 127.0.0.1:18787:8787 uzak-tuner-relay:0.1.0 &
+sleep 2 && curl -s http://127.0.0.1:18787/health && docker stop $(docker ps -q --filter ancestor=uzak-tuner-relay:0.1.0)
+```
+
+Sonra Custom App YAML'ında `image: uzak-tuner-relay:0.1.0` yazın (registry'den çekmez, yerel imajı kullanır).
+Güncelleme: `git pull && docker build -t uzak-tuner-relay:0.1.1 .` → YAML'da etiketi değiştir → *Update*.
+
+### B) GitHub Actions + ghcr (imaj her push'ta hazır olur)
+
+Workflow dosyası `.github/workflows/relay-image.yml` repoda; ancak `gh` token'ında **`workflow`**
+scope'u olmadığı için bu dosya şu an repoya gönderilemedi. Bir kez şunu çalıştırın:
+
+```bash
+gh auth refresh -h github.com -s workflow
+```
+
+Sonra workflow commit'lenip push edilir, Actions imajı `ghcr.io/sadred/uzak-tuner-relay:latest`
+olarak yayınlar. TrueNAS YAML'ında `image: ghcr.io/sadred/uzak-tuner-relay:latest` kullanın.
+İmaj **private** doğar: GitHub → Packages → *uzak-tuner-relay* → Package settings → **Public**
+yapın (yoksa TrueNAS çekerken kimlik doğrulama ister).
+
+## 0b. nginx yerine nginx-proxy-manager (NPM) kullanıyorsanız
+
+NPM bir **konteynerdir**: içindeki `127.0.0.1` host loopback'i değildir. Bu yüzden:
+
+1. Relay'i LAN IP'ye yayın: `ports: "192.168.1.10:8787:8787"` (kendi TrueNAS IP'n).
+2. NPM → *Hosts → Proxy Hosts → Add*:
+   - Domain: `relay.denizligaraj.com`
+   - Scheme: `http` · Forward Hostname/IP: `192.168.1.10` · Forward Port: `8787`
+   - **Websockets Support: açık**
+   - SSL: *Request a new certificate*, Force SSL açık
+3. *Advanced* sekmesine yapıştır:
+   ```nginx
+   proxy_read_timeout 3600s;
+   proxy_send_timeout 3600s;
+   proxy_buffering off;
+   proxy_request_buffering off;
+   client_max_body_size 0;
+   ```
+4. Doğrula: `curl -s https://relay.denizligaraj.com/health` → `ok`
+
+`deploy/nginx/uzak-tuner.conf` bu durumda **kullanılmaz** (host'ta nginx varsa kullanılır).
+
 ## 1. İmajı üretme
 
 ### a) GitHub Actions ile (yerelde Docker gerekmez) — önerilen
