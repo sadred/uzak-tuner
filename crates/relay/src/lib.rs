@@ -40,6 +40,9 @@ fn json_msg(m: &RelayServerMsg) -> Message {
 }
 
 /// Relay'i verilen adreste çalıştırır (sonsuz döngü).
+/// Süreç başlangıcı (/status uptime için).
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 pub async fn run(addr: SocketAddr, ttl: Duration) -> Result<()> {
     serve(addr, ttl, None).await
 }
@@ -51,6 +54,7 @@ pub async fn serve(
     acceptor: Option<tokio_rustls::TlsAcceptor>,
 ) -> Result<()> {
     let listener = TcpListener::bind(addr).await?;
+    let _ = START.set(std::time::Instant::now());
     let state = Arc::new(RelayState::default());
     println!(
         "relay dinliyor: {}://{addr}/ws  (lobi TTL {} s)",
@@ -239,6 +243,31 @@ where
     let wants_upgrade = header_value(&head_txt, "upgrade")
         .map(|v| v.eq_ignore_ascii_case("websocket"))
         .unwrap_or(false);
+
+    if method == "GET" && path.starts_with("/status") {
+        // İzleme için JSON özet: sürüm, çalışma süresi, lobi/peer sayısı.
+        let body = {
+            let map = state.lobbies.lock().await;
+            let lobbies = map.len();
+            let paired = map.values().filter(|l| l.operator.is_some() && l.agent.is_some()).count();
+            format!(
+                "{{\"version\":\"{}\",\"uptime_s\":{},\"lobbies\":{},\"paired\":{}}}",
+                env!("CARGO_PKG_VERSION"),
+                START.get().map(|t| t.elapsed().as_secs()).unwrap_or(0),
+                lobbies,
+                paired
+            )
+        };
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        use tokio::io::AsyncWriteExt;
+        sock.write_all(resp.as_bytes()).await?;
+        let _ = sock.shutdown().await;
+        return Ok(());
+    }
 
     if method == "GET" && path.starts_with("/health") {
         let body = "ok";
@@ -501,6 +530,10 @@ mod tests {
 
         let other = request("GET /robots.txt HTTP/1.1\r\nHost: x\r\n\r\n").await;
         assert!(other.starts_with("HTTP/1.1 404"), "başka yol: {other}");
+
+        let status = request("GET /status HTTP/1.1\r\nHost: x\r\n\r\n").await;
+        assert!(status.starts_with("HTTP/1.1 200"), "status: {status}");
+        assert!(status.contains("\"lobbies\""), "status gövdesi JSON değil: {status}");
     }
 
     #[tokio::test]
