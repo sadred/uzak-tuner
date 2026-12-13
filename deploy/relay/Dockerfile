@@ -35,9 +35,11 @@ COPY crates/j2534-proxy/Cargo.toml crates/j2534-proxy/Cargo.toml
 # Kaynaklar
 COPY crates ./crates
 
-# Yalnız relay ikilisi (ajan/operator Windows'ta çalışır, imaja girmez)
+# Yalnız relay ikilisi (ajan/operator Windows'ta çalışır, imaja girmez).
+# DİKKAT: derleme hatası yutulmaz — strip başarısız olsa bile build hatası imajı düşürür.
 RUN cargo build --release --locked --bin ut-relay \
- && strip target/release/ut-relay || true
+ && (strip target/release/ut-relay 2>/dev/null || echo "strip yok, semboller kalıyor") \
+ && ls -l target/release/ut-relay
 
 FROM debian:12-slim AS runtime
 LABEL org.opencontainers.image.title="uzak-tuner-relay" \
