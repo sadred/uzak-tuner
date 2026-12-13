@@ -28,3 +28,4 @@ desktop.ini
 # GUI ekran görüntüleri (yerelde kalır)
 docs/*.png
 gui-*.png
+crates/cli/src/*.bak
