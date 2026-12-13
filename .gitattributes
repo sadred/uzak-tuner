@@ -1,0 +1,8 @@
+# Linux tarafinda CRLF kaynakli "bad interpreter" hatalarini onler
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+*.conf      text eol=lf
+Cargo.lock  text eol=lf
+*.rs        text eol=lf
+*.toml      text eol=lf
+*.yml       text eol=lf
