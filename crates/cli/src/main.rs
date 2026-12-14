@@ -1155,7 +1155,7 @@ fn dpdu_agent_reply(
             },
         },
         RpcCall::GetModuleIds => RpcReply::ModuleIds { ids: vec![1] },
-        RpcCall::GetResourceIds { module } => RpcReply::ResourceIds {
+        RpcCall::GetResourceIds { module, .. } => RpcReply::ResourceIds {
             data: ResourceIds { ids: vec![module * 77, module * 78] },
         },
         RpcCall::GetResourceStatus { resource_id } => RpcReply::ResourceStatus {
@@ -1555,7 +1555,12 @@ fn vendor_probe(args: &[String]) -> Result<()> {
             RpcCall::GetModuleIds,
             // ODIS sırası: önce modül bağlanır, sonra kaynak listesi istenir.
             RpcCall::ModuleConnect { module: 1 },
-            RpcCall::GetResourceIds { module: 1 },
+            RpcCall::GetResourceIds {
+                module: 1,
+                bus_type_id: 1,
+                protocol_id: 260,
+                pins: vec![],
+            },
             RpcCall::GetResourceStatus { resource_id: 77 },
             RpcCall::GetVersion,
             RpcCall::GetLastError,
@@ -1571,7 +1576,12 @@ fn vendor_probe(args: &[String]) -> Result<()> {
             RpcCall::GetModuleIds,
             // ODIS sırası: önce modül bağlanır, sonra kaynak listesi istenir.
             RpcCall::ModuleConnect { module: 1 },
-            RpcCall::GetResourceIds { module: 1 },
+            RpcCall::GetResourceIds {
+                module: 1,
+                bus_type_id: 1,
+                protocol_id: 260,
+                pins: vec![],
+            },
             RpcCall::GetResourceStatus { resource_id: 77 },
             RpcCall::GetVersion,
             RpcCall::GetLastError,

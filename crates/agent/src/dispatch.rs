@@ -71,7 +71,9 @@ fn dispatch_inner(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             Ok(v) => RpcReply::Version { data: v },
             Err(c) => err(c),
         },
-        RpcCall::CreateComLogicalLink { resource_id, .. } => match api.create_cll(*resource_id, &[]) {
+        RpcCall::CreateComLogicalLink { resource_id, bus_type_id, protocol_id, pins, .. } => match api
+            .create_cll(current_hmod(), *resource_id, *bus_type_id, *protocol_id, pins)
+        {
             Ok(h) => RpcReply::Handle { handle: h },
             Err(c) => err(c),
         },
@@ -154,7 +156,9 @@ fn dispatch_inner(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             }
             Err(c) => err(c),
         },
-        RpcCall::GetResourceIds { module } => match api.get_resource_ids(current_hmod(), *module) {
+        RpcCall::GetResourceIds { module, bus_type_id, protocol_id, pins } => match api
+            .get_resource_ids_full(current_hmod(), *module, *bus_type_id, *protocol_id, pins)
+        {
             Ok(ids) => RpcReply::ResourceIds { data: ResourceIds { ids } },
             Err(c) => err(c),
         },
@@ -164,6 +168,22 @@ fn dispatch_inner(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             },
             Err(c) => err(c),
         },
+        RpcCall::GetObjectId { table, name } => {
+            use ut_dpdu_abi as abi;
+            let obj_type = match table.as_str() {
+                "bustype" => abi::PDU_OBJT_BUSTYPE,
+                "protocol" => abi::PDU_OBJT_PROTOCOL,
+                "pintype" => abi::PDU_OBJT_PINTYPE,
+                "resource" => abi::PDU_OBJT_RESOURCE,
+                _ => abi::PDU_OBJT_COMPARAM,
+            };
+            match api.get_object_id(obj_type, name) {
+                Ok(id) => RpcReply::ObjectId {
+                    data: ObjectIdResult { name: name.clone(), object_id: Some(id), status: 0 },
+                },
+                Err(c) => err(c),
+            }
+        }
         RpcCall::GetLastError => {
             let (code, text) = api.last_error();
             if code == 0 {

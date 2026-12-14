@@ -204,7 +204,18 @@ pub enum RpcCall {
     GetVersion,
     ModuleConnect { module: u32 },
     ModuleDisconnect { module: u32 },
-    CreateComLogicalLink { resource_id: u32, com_params: Vec<ComParam> },
+    CreateComLogicalLink {
+        resource_id: u32,
+        com_params: Vec<ComParam>,
+        /// Bağlantı kaynağı bilgisi (ISO PDU_RSC_DATA): vendor'a aynen geçirilir.
+        #[serde(default)]
+        bus_type_id: u32,
+        #[serde(default)]
+        protocol_id: u32,
+        /// (DLC pin numarası, pin tipi) çiftleri.
+        #[serde(default)]
+        pins: Vec<(u32, u32)>,
+    },
     DestroyComLogicalLink { link: PduHandle },
     Connect { link: PduHandle, timing: SessionTiming },
     Disconnect { link: PduHandle },
@@ -215,7 +226,15 @@ pub enum RpcCall {
     RegisterEventCallback { enable: bool },
     GetObjectId { table: String, name: String },
     GetModuleIds,
-    GetResourceIds { module: u32 },
+    GetResourceIds {
+        module: u32,
+        #[serde(default)]
+        bus_type_id: u32,
+        #[serde(default)]
+        protocol_id: u32,
+        #[serde(default)]
+        pins: Vec<(u32, u32)>,
+    },
     GetResourceStatus { resource_id: u32 },
     LockResource { resource_id: u32 },
     UnlockResource { resource_id: u32 },
@@ -399,7 +418,13 @@ mod tests {
             RpcCall::GetVersion,
             RpcCall::ModuleConnect { module: 1 },
             RpcCall::ModuleDisconnect { module: 1 },
-            RpcCall::CreateComLogicalLink { resource_id: 77, com_params: vec![] },
+            RpcCall::CreateComLogicalLink {
+                resource_id: 77,
+                com_params: vec![],
+                bus_type_id: 0,
+                protocol_id: 0,
+                pins: vec![],
+            },
             RpcCall::DestroyComLogicalLink { link: 2 },
             RpcCall::Connect { link: 2, timing: SessionTiming { p2_ms: 50, p2_star_ms: 5000, s_t_ms: 5000 } },
             RpcCall::Disconnect { link: 2 },
@@ -409,7 +434,7 @@ mod tests {
             RpcCall::RegisterEventCallback { enable: true },
             RpcCall::GetObjectId { table: "cp".into(), name: "CP_CanPhysReqId".into() },
             RpcCall::GetModuleIds,
-            RpcCall::GetResourceIds { module: 1 },
+            RpcCall::GetResourceIds { module: 1, bus_type_id: 0, protocol_id: 0, pins: vec![] },
             RpcCall::GetResourceStatus { resource_id: 77 },
             RpcCall::LockResource { resource_id: 77 },
             RpcCall::UnlockResource { resource_id: 77 },

@@ -256,7 +256,28 @@ pub extern "system" fn PDUGetResourceIds(
     if list.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
-    let ids = match rpc(RpcCall::GetResourceIds { module: 1 }) {
+    // Kaynak filtresi çağırandan gelir (bus tipi / protokol / pinler).
+    let (bus, proto, pins) = unsafe {
+        if _rsc_data.is_null() {
+            (0u32, 0u32, Vec::new())
+        } else {
+            let r = &*_rsc_data;
+            let mut v = Vec::new();
+            if !r.p_dlc_pin_data.is_null() {
+                for i in 0..r.num_pin_data as usize {
+                    let pd = r.p_dlc_pin_data.add(i);
+                    v.push(((*pd).dlc_pin_number, (*pd).dlc_pin_type_id));
+                }
+            }
+            (r.bus_type_id, r.protocol_id, v)
+        }
+    };
+    let ids = match rpc(RpcCall::GetResourceIds {
+        module: 1,
+        bus_type_id: bus,
+        protocol_id: proto,
+        pins: pins.clone(),
+    }) {
         Ok(RpcReply::ResourceIds { data }) => data.ids,
         Ok(_) => return PDU_ERR_FCT_FAILED,
         Err(c) => return c,
@@ -363,8 +384,13 @@ pub extern "system" fn PDUCreateComLogicalLink(
             (r.bus_type_id, r.protocol_id, v)
         }
     };
-    let _ = pins;
-    match rpc(RpcCall::CreateComLogicalLink { resource_id, com_params: Vec::new() }) {
+    match rpc(RpcCall::CreateComLogicalLink {
+        resource_id,
+        com_params: Vec::new(),
+        bus_type_id: _bus,
+        protocol_id: _proto,
+        pins,
+    }) {
         Ok(_) => {
             let handle = next_handle();
             if !cll.is_null() {
@@ -536,7 +562,14 @@ pub extern "system" fn PDUGetObjectId(
     object_id: *mut u32,
 ) -> u32 {
     let name = unsafe { read_cstr(short_name) };
-    match rpc(RpcCall::GetObjectId { table: "cp".into(), name: name.clone() }) {
+    let table = match _obj_type {
+        0x8022 => "bustype",
+        0x8021 => "protocol",
+        0x8025 => "pintype",
+        0x8026 => "resource",
+        _ => "cp",
+    };
+    match rpc(RpcCall::GetObjectId { table: table.into(), name: name.clone() }) {
         Ok(RpcReply::ObjectId { data }) => {
             if let Some(id) = data.object_id {
                 if !object_id.is_null() {

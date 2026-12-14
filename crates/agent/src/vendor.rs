@@ -63,6 +63,7 @@ type FnGetComParam =
 type FnSetComParam = unsafe extern "system" fn(u32, u32, *mut PduParamItem) -> u32;
 type FnUniqueTable =
     unsafe extern "system" fn(u32, u32, *mut PduUniqueRespIdTableItem) -> u32;
+type FnGetObjectId = unsafe extern "system" fn(u32, *const c_char, *mut u32) -> u32;
 type FnConflicts = unsafe extern "system" fn(u32, u32, *mut PduRscConflictItem) -> u32;
 
 impl VendorApi {
@@ -172,19 +173,34 @@ impl VendorApi {
 
 
     pub fn get_resource_ids(&self, h_mod: u32, module_id: u32) -> Result<Vec<u32>, u32> {
+        self.get_resource_ids_full(h_mod, module_id, 0, 0, &[])
+    }
+
+    /// ISO: PDUGetResourceIds(hMod, PDU_RSC_DATA*, PDU_RSC_ID_ITEM**)
+    pub fn get_resource_ids_full(
+        &self,
+        h_mod: u32,
+        _module_id: u32,
+        bus_type_id: u32,
+        protocol_id: u32,
+        pins: &[(u32, u32)],
+    ) -> Result<Vec<u32>, u32> {
         let Some(f) = self.sym::<FnGetResourceIds>(b"PDUGetResourceIds\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
-        // ISO: PDUGetResourceIds(UNUM32 hMod, PDU_RSC_DATA *pRscData, PDU_RSC_ID_ITEM **pList)
-        let _ = module_id;
-        // ISO: pRscData zorunlu (NULL → PDU_ERR_INVALID_PARAMETERS) ve IN/OUT.
-        // Pin tamponu verilerek "tüm kaynaklar" istenir.
-        let mut pins: Vec<ut_dpdu_abi::PduPinData> = vec![ut_dpdu_abi::PduPinData { dlc_pin_number: 0, dlc_pin_type_id: 0 }; 8];
+        let mut pin_data: Vec<ut_dpdu_abi::PduPinData> = pins
+            .iter()
+            .map(|(p, t)| ut_dpdu_abi::PduPinData { dlc_pin_number: *p, dlc_pin_type_id: *t })
+            .collect();
         let mut rsc = PduRscData {
-            bus_type_id: 0,
-            protocol_id: 0,
-            num_pin_data: pins.len() as u32,
-            p_dlc_pin_data: pins.as_mut_ptr(),
+            bus_type_id,
+            protocol_id,
+            num_pin_data: pin_data.len() as u32,
+            p_dlc_pin_data: if pin_data.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                pin_data.as_mut_ptr()
+            },
         };
         let mut list: *mut PduRscIdItem = std::ptr::null_mut();
         let rc = unsafe { f(h_mod, &mut rsc, &mut list) };
@@ -197,8 +213,7 @@ impl VendorApi {
         let item = unsafe { &*list };
         let mut ids = Vec::new();
         if !item.p_resource_id_data_array.is_null() {
-            let modules = item.num_modules as usize;
-            for m in 0..modules {
+            for m in 0..item.num_modules as usize {
                 let d = unsafe { &*item.p_resource_id_data_array.add(m) };
                 if d.p_resource_id_array.is_null() {
                     continue;
@@ -234,7 +249,14 @@ impl VendorApi {
 
     // ---- ComLogicalLink / ComPrimitive yolu (UDS) -------------------------
 
-    pub fn create_cll(&self, resource_id: u32, pins: &[(u32, u32)]) -> Result<u32, u32> {
+    pub fn create_cll(
+        &self,
+        h_mod: u32,
+        resource_id: u32,
+        bus_type_id: u32,
+        protocol_id: u32,
+        pins: &[(u32, u32)],
+    ) -> Result<u32, u32> {
         let Some(f) = self.sym::<FnCreateCll>(b"PDUCreateComLogicalLink\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
@@ -242,9 +264,10 @@ impl VendorApi {
             .iter()
             .map(|(p, t)| ut_dpdu_abi::PduPinData { dlc_pin_number: *p, dlc_pin_type_id: *t })
             .collect();
+        // ISO PDU_RSC_DATA: çağıranın verdiği bus tipi / protokol / pinler aynen geçirilir.
         let mut rsc = PduRscData {
-            bus_type_id: 0,
-            protocol_id: 0,
+            bus_type_id,
+            protocol_id,
             num_pin_data: pin_data.len() as u32,
             p_dlc_pin_data: if pin_data.is_empty() {
                 std::ptr::null_mut()
@@ -256,7 +279,7 @@ impl VendorApi {
         let mut flags = PduFlagData::default();
         let rc = unsafe {
             f(
-                1,
+                h_mod,
                 &mut rsc,
                 resource_id,
                 std::ptr::null_mut(),
@@ -269,6 +292,17 @@ impl VendorApi {
         } else {
             Err(rc)
         }
+    }
+
+    /// ISO: PDUGetObjectId(T_PDU_OBJT, CHAR8* shortName, UNUM32* pId)
+    pub fn get_object_id(&self, obj_type: u32, name: &str) -> Result<u32, u32> {
+        let Some(f) = self.sym::<FnGetObjectId>(b"PDUGetObjectId\0") else {
+            return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
+        };
+        let c = CString::new(name).unwrap_or_default();
+        let mut id = 0u32;
+        let rc = unsafe { f(obj_type, c.as_ptr(), &mut id) };
+        if rc == 0 { Ok(id) } else { Err(rc) }
     }
 
     pub fn destroy_cll(&self, h_cll: u32) -> u32 {

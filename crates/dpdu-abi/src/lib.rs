@@ -21,6 +21,14 @@ pub const PDU_IT_PARAM: u32 = 0x1200;
 pub const PDU_IT_RESULT: u32 = 0x1300;
 pub const PDU_IT_RSC_ID: u32 = 0x1400;
 pub const PDU_IT_MODULE_ID: u32 = 0x1600;
+
+// PDU_OBJT: PDUGetObjectId nesne tipleri (ISO 22900-2)
+pub const PDU_OBJT_PROTOCOL: u32 = 0x8021;
+pub const PDU_OBJT_BUSTYPE: u32 = 0x8022;
+pub const PDU_OBJT_IO_CTRL: u32 = 0x8023;
+pub const PDU_OBJT_COMPARAM: u32 = 0x8024;
+pub const PDU_OBJT_PINTYPE: u32 = 0x8025;
+pub const PDU_OBJT_RESOURCE: u32 = 0x8026;
 pub const PDU_IT_UNIQUE_RESP_ID_TABLE: u32 = 0x1700;
 
 pub const PDU_COPT_STARTCOMM: u32 = 0x8001;

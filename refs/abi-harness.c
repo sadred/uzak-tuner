@@ -37,9 +37,11 @@ static void check(const char *what, T_PDU_ERROR rc, T_PDU_ERROR expected) {
     const char *mark = (rc == expected) ? "OK  " : "FAIL";
     if (rc != expected) failures++;
     printf("  [%s] %-22s rc=0x%04X (beklenen 0x%04X)\n", mark, what, rc, expected);
+    fflush(stdout);   /* çökme sonrası son adımı görebilmek için */
 }
 
 int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IONBF, 0);
     const char *dll_path = (argc > 1) ? argv[1] : "PDUAPI_Remote_x64.dll";
     HMODULE dll = LoadLibraryA(dll_path);
     if (!dll) {
@@ -106,21 +108,53 @@ int main(int argc, char **argv) {
                ? item.pModuleData->pVendorModuleName
                : "");
 
+    /* Kaynak filtresi: gerçek D-PDU API'si bus tipi/protokol olmadan kaynak listesi vermez. */
+    PDU_RSC_DATA rscFilter;
+    memset(&rscFilter, 0, sizeof(rscFilter));
+    {
+        typedef T_PDU_ERROR(__stdcall * fnGetObjectId2)(UNUM32, CHAR8 *, UNUM32 *);
+        fnGetObjectId2 G = (fnGetObjectId2)GetProcAddress(dll, "PDUGetObjectId");
+        UNUM32 bus = 0, proto = 0;
+        if (G) {
+            T_PDU_ERROR r1 = G(0x8022, "ISO_11898_2_DWCAN", &bus);
+            T_PDU_ERROR r2 = G(0x8021, "ISO_15765_3_on_ISO_15765_2", &proto);
+            printf("       [dbg] bus=0x%X (rc=0x%X) proto=0x%X (rc=0x%X)\n",
+                   (unsigned)bus, (unsigned)r1, (unsigned)proto, (unsigned)r2);
+            fflush(stdout);
+        }
+        rscFilter.BusTypeId = bus;
+        rscFilter.ProtocolId = proto;
+        /* CAN_H (pin 6, PINTYPE HI=4097) + CAN_L (pin 14, PINTYPE LOW=4098) */
+        static PDU_PIN_DATA canPins[2];
+        canPins[0].DLCPinNumber = 6;
+        canPins[0].DLCPinTypeId = 4097;
+        canPins[1].DLCPinNumber = 14;
+        canPins[1].DLCPinTypeId = 4098;
+        rscFilter.NumPinData = 2;
+        rscFilter.pDLCPinData = canPins;
+    }
+
     UNUM32 ids[8];
+    UNUM32 firstId = 0;
     PDU_RSC_ID_ITEM_DATA entry;
     memset(&entry, 0, sizeof(entry));
     PDU_RSC_ID_ITEM rsc;
     memset(&rsc, 0, sizeof(rsc));
     rsc.pResourceIdDataArray = &entry;
     PDU_RSC_ID_ITEM *rscPtr = NULL;
-    check("PDUGetResourceIds", GetResourceIds(1, NULL, &rscPtr), 0);
+    check("PDUGetResourceIds", GetResourceIds(1, &rscFilter, &rscPtr), 0);
     if (rscPtr) rsc = *rscPtr;
+    printf("       [dbg] rscPtr=%p ItemType=0x%X NumModules=%u pData=%p\n",
+           (void *)rscPtr, (unsigned)rsc.ItemType, (unsigned)rsc.NumModules,
+           (void *)rsc.pResourceIdDataArray);
+    fflush(stdout);
     if (rsc.pResourceIdDataArray && rsc.pResourceIdDataArray->pResourceIdArray) {
         UNUM32 n = rsc.pResourceIdDataArray->NumIds;
         if (n > 8) n = 8;
         printf("       ids:");
         for (UNUM32 i = 0; i < n; i++) {
             ids[i] = rsc.pResourceIdDataArray->pResourceIdArray[i];
+            if (i == 0) firstId = ids[i];
             printf(" %lu", (unsigned long)ids[i]);
         }
         printf("\n");
@@ -142,12 +176,14 @@ int main(int argc, char **argv) {
     fnGetEventItem GetEventItem = (fnGetEventItem)GetProcAddress(dll, "PDUGetEventItem");
     fnIoCtl IoCtl = (fnIoCtl)GetProcAddress(dll, "PDUIoCtl");
 
-    PDU_RSC_DATA rscData;
-    memset(&rscData, 0, sizeof(rscData));
+    PDU_RSC_DATA rscData = rscFilter;
     PDU_FLAG_DATA cllFlags;
     memset(&cllFlags, 0, sizeof(cllFlags));
     UNUM32 cll = 0;
-    check("PDUCreateComLogicalLink", CreateCll(1, &rscData, 77, NULL, &cll, &cllFlags), 0);
+    UNUM32 useId = (firstId != 0) ? firstId : 77;
+    printf("       kaynak id=%lu\n", (unsigned long)useId);
+    fflush(stdout);
+    check("PDUCreateComLogicalLink", CreateCll(1, &rscData, useId, NULL, &cll, &cllFlags), 0);
     printf("       cll=%lu\n", (unsigned long)cll);
 
     check("PDUConnect", Connect(1, cll), 0);
