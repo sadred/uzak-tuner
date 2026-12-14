@@ -8,13 +8,23 @@ fn err(c: u32) -> RpcReply {
 }
 
 /// Gelen RPC isteğini gerçek D-PDU runtime'ına iletir.
+/// Vendor'ın döndürdüğü gerçek hMod (GetModuleIds'ten öğrenilir).
+static LAST_HMOD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// ISO çağrılarında sabit 1 yerine gerçek modül tutamacını kullan.
+fn current_hmod() -> u32 {
+    use std::sync::atomic::Ordering;
+    let v = LAST_HMOD.load(Ordering::Relaxed);
+    if v == 0 { 1 } else { v }
+}
+
 pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
     match &env.payload {
         RpcCall::Construct { module_setup } => match api.construct(module_setup) {
             0 => RpcReply::Ok,
             c => err(c),
         },
-        RpcCall::Destruct => match api.destruct(1) {
+        RpcCall::Destruct => match api.destruct(current_hmod()) {
             0 => RpcReply::Ok,
             c => err(c),
         },
@@ -74,15 +84,23 @@ pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             0 => RpcReply::Ok,
             c => err(c),
         },
-        RpcCall::GetModuleIds => match api.get_module_ids(1) {
-            Ok(list) => RpcReply::ModuleIds { ids: list.iter().map(|m| m.module_type_id).collect() },
+        RpcCall::GetModuleIds => match api.get_module_ids(current_hmod()) {
+            Ok(list) => {
+                // Gerçek hMod'u öğren: sonraki çağrılar bununla yapılır.
+                if let Some(first) = list.first() {
+                    if first.h_mod != 0 {
+                        LAST_HMOD.store(first.h_mod, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                RpcReply::ModuleIds { ids: list.iter().map(|m| m.module_type_id).collect() }
+            }
             Err(c) => err(c),
         },
-        RpcCall::GetResourceIds { module } => match api.get_resource_ids(1, *module) {
+        RpcCall::GetResourceIds { module } => match api.get_resource_ids(current_hmod(), *module) {
             Ok(ids) => RpcReply::ResourceIds { data: ResourceIds { ids } },
             Err(c) => err(c),
         },
-        RpcCall::GetResourceStatus { resource_id } => match api.get_resource_status(1, *resource_id) {
+        RpcCall::GetResourceStatus { resource_id } => match api.get_resource_status(current_hmod(), *resource_id) {
             Ok((rid, st)) => RpcReply::ResourceStatus {
                 data: ResourceStatus { resource_id: rid, status: st, vci_free: st != 0 },
             },
@@ -139,7 +157,7 @@ pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             }
         }
         RpcCall::GetConflictingResources { resource_id } => {
-            match api.conflicting_resources(1, *resource_id) {
+            match api.conflicting_resources(current_hmod(), *resource_id) {
                 Ok(ids) => RpcReply::Conflicts {
                     conflicts: ids
                         .into_iter()

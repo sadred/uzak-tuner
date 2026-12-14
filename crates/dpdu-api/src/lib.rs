@@ -44,6 +44,9 @@ pub struct ModuleData {
     pub serial_number: Option<String>,
     /// VAS6154A için 0x0E; MDF'deki `<ID>3</ID>` ile karıştırılmamalı.
     pub vci_serial: Option<String>,
+    /// Vendor'ın verdiği gerçek modül tutamacı (hMod). ISO çağrılarında bu kullanılmalı.
+    #[serde(default)]
+    pub h_mod: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

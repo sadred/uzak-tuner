@@ -15,6 +15,15 @@ static mut RESULT_BUF: [u8; RESULT_BUF_LEN] = [0; RESULT_BUF_LEN];
 static mut RESULT: PduResultData = unsafe { std::mem::zeroed() };
 static mut EVENT: PduEventItem = unsafe { std::mem::zeroed() };
 
+fn write_buf(dst: &mut [c_char; 64], text: &str) {
+    let bytes = text.as_bytes();
+    let n = bytes.len().min(dst.len() - 1);
+    for i in 0..n {
+        dst[i] = bytes[i] as c_char;
+    }
+    dst[n] = 0;
+}
+
 static MODULE_NAME: &[u8] = b"FAKE VAS6154A (simulasyon)\0";
 static mut RESOURCE_IDS: [u32; 2] = [77, 78];
 
@@ -24,34 +33,24 @@ pub extern "system" fn PDUConstruct(_option: *const c_char, _tag: *mut c_void) -
 }
 
 #[no_mangle]
-pub extern "system" fn PDUDestruct(_h_mod: u32) -> u32 {
+pub extern "system" fn PDUDestruct() -> u32 {
     PDU_STATUS_NOERROR
 }
 
 #[no_mangle]
-pub extern "system" fn PDUGetVersion(_h: u32, out: *mut PduVersionData, _tag: *mut c_void) -> u32 {
-    if out.is_null() {
+pub extern "system" fn PDUGetVersion(_h_mod: u32, version: *mut PduVersionData) -> u32 {
+    if version.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
     unsafe {
-        let v = &mut *out;
-        // Hangi bitlikte derlendiyse onu bildir → helper (x86) testinde ayırt edici.
-        write_cstr(
-            &mut v.hw_name,
-            if cfg!(target_pointer_width = "64") {
-                "FAKE-VENDOR-HW-64"
-            } else {
-                "FAKE-VENDOR-HW-32"
-            },
-        );
-        write_cstr(&mut v.fw_name, "9.9.9");
-        write_cstr(&mut v.vendor_name, "Denizli Garaj (sahte vendor)");
-        write_cstr(&mut v.pdu_api_sw_name, "PDUAPI_Fake");
-        v.hw_serial_number = 0xFA_CE_0001;
-        v.mvci_part1_standard_version = 0x0100;
-        v.mvci_part2_standard_version = 0x0202;
-        v.hw_version = 0x0100;
-        v.fw_version = 0x0909;
+        let v = &mut *version;
+        v.mvci_part1_standard_version = 0x0202_0000;
+        v.mvci_part2_standard_version = 0x0202_0000;
+        v.hw_serial_number = 0x1234_5678;
+        write_buf(&mut v.hw_name, "VAS5054A (fake)");
+        write_buf(&mut v.fw_name, "1.0.0-fake");
+        write_buf(&mut v.vendor_name, "Uzak Tuner Test");
+        write_buf(&mut v.pdu_api_sw_name, "fake_pduapi");
     }
     PDU_STATUS_NOERROR
 }
@@ -66,6 +65,16 @@ pub extern "system" fn PDUModuleDisconnect(_h: u32) -> u32 {
     PDU_STATUS_NOERROR
 }
 
+static mut MODULE_ITEM: PduModuleItem = PduModuleItem {
+    item_type: PDU_IT_MODULE_ID,
+    num_entries: 0,
+    p_module_data: std::ptr::null_mut(),
+};
+static mut RSC_ITEM_OUT: PduRscIdItem = PduRscIdItem {
+    item_type: PDU_IT_RSC_ID,
+    num_modules: 0,
+    p_resource_id_data_array: std::ptr::null_mut(),
+};
 static mut MODULE_DATA: PduModuleData = PduModuleData {
     module_type_id: 0x0E, // VAS6154A
     h_mod: 1,
@@ -75,20 +84,26 @@ static mut MODULE_DATA: PduModuleData = PduModuleData {
 };
 
 #[no_mangle]
-pub extern "system" fn PDUGetModuleIds(_h: u32, item: *mut PduModuleItem) -> u32 {
-    if item.is_null() {
+pub extern "system" fn PDUGetModuleIds(list: *mut *mut PduModuleItem) -> u32 {
+    if list.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
     unsafe {
         MODULE_DATA.p_vendor_module_name = MODULE_NAME.as_ptr() as *mut c_char;
-        let it = &mut *item;
+        let it = &mut *(&raw mut MODULE_ITEM);
         it.item_type = PDU_IT_MODULE_ID;
         it.num_entries = 1;
         it.p_module_data = &raw mut MODULE_DATA;
+        *list = it as *mut PduModuleItem;
     }
     PDU_STATUS_NOERROR
 }
 
+static mut RSC_STATUS: PduRscStatusData = PduRscStatusData {
+    h_mod: 1,
+    resource_id: 77,
+    resource_status: 0,
+};
 static mut RSC_ENTRY: PduRscIdItemData = PduRscIdItemData {
     h_mod: 1,
     num_ids: 2,
@@ -97,41 +112,36 @@ static mut RSC_ENTRY: PduRscIdItemData = PduRscIdItemData {
 
 #[no_mangle]
 pub extern "system" fn PDUGetResourceIds(
-    _h: u32,
-    _module_id: u32,
-    item: *mut PduRscIdItem,
+    _h_mod: u32,
+    _rsc_data: *mut PduRscData,
+    list: *mut *mut PduRscIdItem,
 ) -> u32 {
-    if item.is_null() {
+    if list.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
     unsafe {
+        RSC_ENTRY.num_ids = 2;
         RSC_ENTRY.p_resource_id_array = (&raw mut RESOURCE_IDS).cast::<u32>();
-        let it = &mut *item;
+        let it = &mut *(&raw mut RSC_ITEM_OUT);
         it.item_type = PDU_IT_RSC_ID;
         it.num_modules = 1;
         it.p_resource_id_data_array = &raw mut RSC_ENTRY;
+        *list = it as *mut PduRscIdItem;
     }
     PDU_STATUS_NOERROR
 }
 
 #[no_mangle]
-pub extern "system" fn PDUGetResourceStatus(
-    _h: u32,
-    resource_id: u32,
-    item: *mut PduRscStatusItem,
-) -> u32 {
-    static mut STATUS: PduRscStatusData =
-        PduRscStatusData { h_mod: 1, resource_id: 0, resource_status: 0 };
+pub extern "system" fn PDUGetResourceStatus(item: *mut PduRscStatusItem) -> u32 {
     if item.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
     unsafe {
-        STATUS.resource_id = resource_id;
-        STATUS.resource_status = 0x1; // free
         let it = &mut *item;
         it.item_type = PDU_IT_RSC_STATUS;
         it.num_entries = 1;
-        it.p_resource_status_data = &raw mut STATUS;
+        it.p_resource_status_data = &raw mut RSC_STATUS;
+        RSC_STATUS.resource_status = 1; // PDU_RSC_STATUS_AVAILABLE
     }
     PDU_STATUS_NOERROR
 }

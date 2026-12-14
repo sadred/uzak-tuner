@@ -134,8 +134,7 @@ pub extern "system" fn PDUConstruct(option_str: *const c_char, _api_tag: *mut c_
 }
 
 #[no_mangle]
-pub extern "system" fn PDUDestruct(h_mod: u32) -> u32 {
-    let _ = h_mod;
+pub extern "system" fn PDUDestruct() -> u32 {
     let _ = rpc(RpcCall::Destruct);
     CONSTRUCTED.store(false, Ordering::SeqCst);
     if let Ok(mut g) = STATE.lock() {
@@ -145,11 +144,7 @@ pub extern "system" fn PDUDestruct(h_mod: u32) -> u32 {
 }
 
 #[no_mangle]
-pub extern "system" fn PDUGetVersion(
-    _h_mod: u32,
-    version: *mut PduVersionData,
-    _api_tag: *mut c_void,
-) -> u32 {
+pub extern "system" fn PDUGetVersion(_h_mod: u32, version: *mut PduVersionData) -> u32 {
     if version.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
@@ -213,10 +208,20 @@ static mut MODULE_DATA: PduModuleData = PduModuleData {
 };
 
 static mut MODULE_NAME_BUF: [c_char; 64] = [0; 64];
+static mut MODULE_ITEM: PduModuleItem = PduModuleItem {
+    item_type: PDU_IT_MODULE_ID,
+    num_entries: 0,
+    p_module_data: std::ptr::null_mut(),
+};
+static mut RSC_ID_ITEM_OUT: PduRscIdItem = PduRscIdItem {
+    item_type: PDU_IT_RSC_ID,
+    num_modules: 0,
+    p_resource_id_data_array: std::ptr::null_mut(),
+};
 
 #[no_mangle]
-pub extern "system" fn PDUGetModuleIds(_h_mod: u32, item: *mut PduModuleItem) -> u32 {
-    if item.is_null() {
+pub extern "system" fn PDUGetModuleIds(list: *mut *mut PduModuleItem) -> u32 {
+    if list.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
     if let Err(c) = rpc(RpcCall::GetModuleIds) {
@@ -226,10 +231,11 @@ pub extern "system" fn PDUGetModuleIds(_h_mod: u32, item: *mut PduModuleItem) ->
         let name = &mut *(&raw mut MODULE_NAME_BUF);
         write_str(name, "Uzak Tuner Remote D-PDU");
         MODULE_DATA.p_vendor_module_name = name.as_mut_ptr();
-        let it = &mut *item;
+        let it = &mut *(&raw mut MODULE_ITEM);
         it.item_type = PDU_IT_MODULE_ID;
         it.num_entries = 1;
         it.p_module_data = &raw mut MODULE_DATA;
+        *list = it as *mut PduModuleItem;
     }
     PDU_STATUS_NOERROR
 }
@@ -242,11 +248,15 @@ static mut RSC_ID_ENTRY: PduRscIdItemData = PduRscIdItemData {
 };
 
 #[no_mangle]
-pub extern "system" fn PDUGetResourceIds(h_mod: u32, _module_id: u32, item: *mut PduRscIdItem) -> u32 {
-    if item.is_null() {
+pub extern "system" fn PDUGetResourceIds(
+    _h_mod: u32,
+    _rsc_data: *mut PduRscData,
+    list: *mut *mut PduRscIdItem,
+) -> u32 {
+    if list.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
-    let ids = match rpc(RpcCall::GetResourceIds { module: h_mod }) {
+    let ids = match rpc(RpcCall::GetResourceIds { module: 1 }) {
         Ok(RpcReply::ResourceIds { data }) => data.ids,
         Ok(_) => return PDU_ERR_FCT_FAILED,
         Err(c) => return c,
@@ -254,13 +264,15 @@ pub extern "system" fn PDUGetResourceIds(h_mod: u32, _module_id: u32, item: *mut
     unsafe {
         RESOURCE_IDS[0] = *ids.first().unwrap_or(&77);
         RESOURCE_IDS[1] = *ids.get(1).unwrap_or(&78);
-        RSC_ID_ENTRY.h_mod = h_mod;
-        RSC_ID_ENTRY.num_ids = 2;
+        RSC_ID_ENTRY.h_mod = 1;
+        let filled = ids.len().max(1).min(2) as u32;
+        RSC_ID_ENTRY.num_ids = filled;
         RSC_ID_ENTRY.p_resource_id_array = (&raw mut RESOURCE_IDS).cast::<u32>();
-        let it = &mut *item;
+        let it = &mut *(&raw mut RSC_ID_ITEM_OUT);
         it.item_type = PDU_IT_RSC_ID;
         it.num_modules = 1;
         it.p_resource_id_data_array = &raw mut RSC_ID_ENTRY;
+        *list = it as *mut PduRscIdItem;
     }
     PDU_STATUS_NOERROR
 }
@@ -268,14 +280,20 @@ pub extern "system" fn PDUGetResourceIds(h_mod: u32, _module_id: u32, item: *mut
 static mut RSC_STATUS: PduRscStatusData = PduRscStatusData { h_mod: 1, resource_id: 0, resource_status: 0 };
 
 #[no_mangle]
-pub extern "system" fn PDUGetResourceStatus(
-    h_mod: u32,
-    resource_id: u32,
-    item: *mut PduRscStatusItem,
-) -> u32 {
+pub extern "system" fn PDUGetResourceStatus(item: *mut PduRscStatusItem) -> u32 {
     if item.is_null() {
         return PDU_ERR_INVALID_PARAMETERS;
     }
+    // Sorgulanan kaynak item içinde gelir (ISO 22900-2: PDU_RSC_STATUS_ITEM).
+    let (h_mod, resource_id) = unsafe {
+        let it = &*item;
+        if it.p_resource_status_data.is_null() {
+            (1u32, 0u32)
+        } else {
+            let d = *it.p_resource_status_data;
+            (if d.h_mod == 0 { 1 } else { d.h_mod }, d.resource_id)
+        }
+    };
     let status = match rpc(RpcCall::GetResourceStatus { resource_id }) {
         Ok(RpcReply::ResourceStatus { data }) => data,
         Ok(_) => return PDU_ERR_FCT_FAILED,
@@ -294,23 +312,16 @@ pub extern "system" fn PDUGetResourceStatus(
 }
 
 #[no_mangle]
-pub extern "system" fn PDULockResource(h_mod: u32, resource_id: u32, lock: *mut u32) -> u32 {
-    let _ = h_mod;
+pub extern "system" fn PDULockResource(_h_mod: u32, _h_cll: u32, resource_id: u32) -> u32 {
     match rpc(RpcCall::LockResource { resource_id }) {
-        Ok(_) => {
-            if !lock.is_null() {
-                unsafe { *lock = resource_id };
-            }
-            PDU_STATUS_NOERROR
-        }
+        Ok(_) => PDU_STATUS_NOERROR,
         Err(c) => c,
     }
 }
 
 #[no_mangle]
-pub extern "system" fn PDUUnlockResource(h_mod: u32, lock: u32) -> u32 {
-    let _ = h_mod;
-    match rpc(RpcCall::UnlockResource { resource_id: lock }) {
+pub extern "system" fn PDUUnlockResource(_h_mod: u32, _h_cll: u32, resource_id: u32) -> u32 {
+    match rpc(RpcCall::UnlockResource { resource_id }) {
         Ok(_) => PDU_STATUS_NOERROR,
         Err(c) => c,
     }
@@ -456,8 +467,7 @@ pub extern "system" fn PDUStartComPrimitive(
 }
 
 #[no_mangle]
-pub extern "system" fn PDUCancelComPrimitive(h_mod: u32, h_cop: u32) -> u32 {
-    let _ = h_mod;
+pub extern "system" fn PDUCancelComPrimitive(_h_mod: u32, _h_cll: u32, h_cop: u32) -> u32 {
     match rpc(RpcCall::CancelComPrimitive { primitive: h_cop }) {
         Ok(_) => PDU_STATUS_NOERROR,
         Err(c) => c,
@@ -834,13 +844,13 @@ pub extern "system" fn PDUGetLastError(
 }
 
 #[no_mangle]
-pub extern "system" fn PDUGetTimestamp(_h_mod: u32, _h_cll: u32, ts: *mut u32) -> u32 {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u32)
-        .unwrap_or(0);
+pub extern "system" fn PDUGetTimestamp(_h_mod: u32, ts: *mut u32) -> u32 {
     if !ts.is_null() {
-        unsafe { *ts = ms };
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u32)
+            .unwrap_or(0);
+        unsafe { *ts = ms }
     }
     PDU_STATUS_NOERROR
 }
@@ -885,7 +895,7 @@ mod tests {
     fn construct_without_bridge_returns_noerror() {
         // Ajan yoksa bile offline placeholder kurulmalı (referans davranışı).
         assert_eq!(PDUConstruct(std::ptr::null(), std::ptr::null_mut()), PDU_STATUS_NOERROR);
-        assert_eq!(PDUDestruct(1), PDU_STATUS_NOERROR);
+        assert_eq!(PDUDestruct(), PDU_STATUS_NOERROR);
     }
 
     #[test]

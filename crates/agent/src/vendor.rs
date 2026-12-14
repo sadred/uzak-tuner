@@ -26,12 +26,14 @@ pub struct VendorApi {
 unsafe impl Send for VendorApi {}
 
 type FnConstruct = unsafe extern "system" fn(*const c_char, *mut c_void) -> u32;
-type FnDestruct = unsafe extern "system" fn(u32) -> u32;
-type FnGetVersion = unsafe extern "system" fn(u32, *mut PduVersionData, *mut c_void) -> u32;
+type FnDestruct = unsafe extern "system" fn() -> u32;
+type FnGetVersion = unsafe extern "system" fn(u32, *mut PduVersionData) -> u32;
 type FnModuleConnect = unsafe extern "system" fn(u32) -> u32;
-type FnGetModuleIds = unsafe extern "system" fn(u32, *mut PduModuleItem) -> u32;
-type FnGetResourceIds = unsafe extern "system" fn(u32, u32, *mut PduRscIdItem) -> u32;
-type FnGetResourceStatus = unsafe extern "system" fn(u32, u32, *mut PduRscStatusItem) -> u32;
+// ISO 22900-2 (Softing SDK başlığı): liste çağrıları **işaretçinin işaretçisini** alır.
+type FnGetModuleIds = unsafe extern "system" fn(*mut *mut PduModuleItem) -> u32;
+type FnGetResourceIds =
+    unsafe extern "system" fn(u32, *mut PduRscData, *mut *mut PduRscIdItem) -> u32;
+type FnGetResourceStatus = unsafe extern "system" fn(*mut PduRscStatusItem) -> u32;
 type FnGetLastError =
     unsafe extern "system" fn(u32, u32, *mut u32, *mut c_char, *mut u32) -> u32;
 type FnCreateCll =
@@ -80,19 +82,21 @@ impl VendorApi {
         unsafe { f(c.as_ptr(), std::ptr::null_mut()) }
     }
 
-    pub fn destruct(&self, h_mod: u32) -> u32 {
+
+    pub fn destruct(&self, _h_mod: u32) -> u32 {
         match self.sym::<FnDestruct>(b"PDUDestruct\0") {
-            Some(f) => unsafe { f(h_mod) },
+            Some(f) => unsafe { f() },
             None => PDU_ERR_VALUE_NOT_SUPPORTED,
         }
     }
+
 
     pub fn get_version(&self) -> Result<VersionData, u32> {
         let Some(f) = self.sym::<FnGetVersion>(b"PDUGetVersion\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
         let mut raw = PduVersionData::default();
-        let rc = unsafe { f(1, &mut raw, std::ptr::null_mut()) };
+        let rc = unsafe { f(1, &mut raw) };
         if rc != 0 {
             return Err(rc);
         }
@@ -124,64 +128,62 @@ impl VendorApi {
         }
     }
 
-    pub fn get_module_ids(&self, h_mod: u32) -> Result<Vec<ModuleData>, u32> {
+
+    pub fn get_module_ids(&self, _h_mod: u32) -> Result<Vec<ModuleData>, u32> {
         let Some(f) = self.sym::<FnGetModuleIds>(b"PDUGetModuleIds\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
-        // ISO semantiği: çağıran tamponu verir, vendor `NumEntries` kadarını doldurur.
-        let mut arr: Vec<PduModuleData> = vec![PduModuleData::default(); 8];
-        let mut item = PduModuleItem {
-            item_type: PDU_IT_MODULE_ID,
-            num_entries: arr.len() as u32,
-            p_module_data: arr.as_mut_ptr(),
-        };
-        let rc = unsafe { f(h_mod, &mut item) };
+        // ISO: PDUGetModuleIds(PDU_MODULE_ITEM **pModuleIdList) — API kendi listesini döndürür.
+        let mut list: *mut PduModuleItem = std::ptr::null_mut();
+        let rc = unsafe { f(&mut list) };
         if rc != 0 {
             return Err(rc);
         }
-        let count = (item.num_entries as usize).min(arr.len());
-        let base = if item.p_module_data.is_null() {
-            arr.as_ptr()
-        } else {
-            item.p_module_data
-        };
-        let mut out = Vec::new();
+        if list.is_null() {
+            return Ok(Vec::new());
+        }
+        let item = unsafe { &*list };
+        let base = item.p_module_data;
+        if base.is_null() {
+            return Ok(Vec::new());
+        }
+        let count = item.num_entries as usize;
+        let mut out = Vec::with_capacity(count);
         for i in 0..count {
             let md = unsafe { &*base.add(i) };
             out.push(ModuleData {
                 module_type_id: md.module_type_id,
                 module_name: unsafe { cstr_opt(md.p_vendor_module_name) },
-                vendor_name: String::new(),
+                vendor_name: unsafe { cstr_opt(md.p_vendor_additional_info) },
                 version: String::new(),
                 serial_number: None,
                 vci_serial: Some(format!("{}", md.h_mod)),
+                h_mod: md.h_mod,
             });
         }
         Ok(out)
     }
 
+
     pub fn get_resource_ids(&self, h_mod: u32, module_id: u32) -> Result<Vec<u32>, u32> {
         let Some(f) = self.sym::<FnGetResourceIds>(b"PDUGetResourceIds\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
-        let mut ids_buf: Vec<u32> = vec![0u32; 64];
-        let mut entry = PduRscIdItemData {
-            h_mod,
-            num_ids: ids_buf.len() as u32,
-            p_resource_id_array: ids_buf.as_mut_ptr(),
-        };
-        let mut item = PduRscIdItem {
-            item_type: PDU_IT_RSC_ID,
-            num_modules: 1,
-            p_resource_id_data_array: &mut entry,
-        };
-        let rc = unsafe { f(h_mod, module_id, &mut item) };
+        // ISO: PDUGetResourceIds(UNUM32 hMod, PDU_RSC_DATA *pRscData, PDU_RSC_ID_ITEM **pList)
+        let _ = module_id;
+        let mut rsc: PduRscData = unsafe { std::mem::zeroed() };
+        let mut list: *mut PduRscIdItem = std::ptr::null_mut();
+        let rc = unsafe { f(h_mod, &mut rsc, &mut list) };
         if rc != 0 {
             return Err(rc);
         }
+        if list.is_null() {
+            return Ok(Vec::new());
+        }
+        let item = unsafe { &*list };
         let mut ids = Vec::new();
         if !item.p_resource_id_data_array.is_null() {
-            let modules = (item.num_modules as usize).min(1);
+            let modules = item.num_modules as usize;
             for m in 0..modules {
                 let d = unsafe { &*item.p_resource_id_data_array.add(m) };
                 if d.p_resource_id_array.is_null() {
@@ -195,25 +197,24 @@ impl VendorApi {
         Ok(ids)
     }
 
+
     pub fn get_resource_status(&self, h_mod: u32, resource_id: u32) -> Result<(u32, u32), u32> {
         let Some(f) = self.sym::<FnGetResourceStatus>(b"PDUGetResourceStatus\0") else {
             return Err(PDU_ERR_VALUE_NOT_SUPPORTED);
         };
+        // ISO: PDUGetResourceStatus(PDU_RSC_STATUS_ITEM *pItem) — sorgu item içinde.
         let mut st_buf: Vec<PduRscStatusData> = vec![PduRscStatusData { h_mod, resource_id, resource_status: 0 }];
         let mut item = PduRscStatusItem {
             item_type: PDU_IT_RSC_STATUS,
             num_entries: 1,
             p_resource_status_data: st_buf.as_mut_ptr(),
         };
-        let rc = unsafe { f(h_mod, resource_id, &mut item) };
+        let rc = unsafe { f(&mut item) };
         if rc != 0 {
             return Err(rc);
         }
-        if item.p_resource_status_data.is_null() {
-            return Ok((resource_id, 0));
-        }
-        let d = unsafe { &*item.p_resource_status_data };
-        Ok((d.resource_id, d.resource_status))
+        let out = unsafe { *st_buf.as_ptr() };
+        Ok((out.h_mod, out.resource_status))
     }
 
 

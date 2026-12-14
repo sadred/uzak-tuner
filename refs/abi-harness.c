@@ -18,11 +18,11 @@ typedef UNUM32 T_PDU_ERROR;
 
 /* Export imzaları (ISO 22900-2) */
 typedef T_PDU_ERROR(__stdcall *fnConstruct)(CHAR8 *, void *);
-typedef T_PDU_ERROR(__stdcall *fnDestruct)(UNUM32);
-typedef T_PDU_ERROR(__stdcall *fnGetVersion)(UNUM32, PDU_VERSION_DATA *, void *);
+typedef T_PDU_ERROR(__stdcall *fnDestruct)(void);
+typedef T_PDU_ERROR(__stdcall *fnGetVersion)(UNUM32, PDU_VERSION_DATA *);
 typedef T_PDU_ERROR(__stdcall *fnModuleConnect)(UNUM32);
-typedef T_PDU_ERROR(__stdcall *fnGetModuleIds)(UNUM32, PDU_MODULE_ITEM *);
-typedef T_PDU_ERROR(__stdcall *fnGetResourceIds)(UNUM32, UNUM32, PDU_RSC_ID_ITEM *);
+typedef T_PDU_ERROR(__stdcall *fnGetModuleIds)(PDU_MODULE_ITEM **);
+typedef T_PDU_ERROR(__stdcall *fnGetResourceIds)(UNUM32, PDU_RSC_DATA *, PDU_RSC_ID_ITEM **);
 typedef T_PDU_ERROR(__stdcall *fnGetLastError)(UNUM32, UNUM32, T_PDU_ERROR *, CHAR8 *, UNUM32 *);
 typedef T_PDU_ERROR(__stdcall *fnCreateCll)(UNUM32, PDU_RSC_DATA *, UNUM32, void *, UNUM32 *, PDU_FLAG_DATA *);
 typedef T_PDU_ERROR(__stdcall *fnTwoHandles)(UNUM32, UNUM32);
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
 
     PDU_VERSION_DATA ver;
     memset(&ver, 0, sizeof(ver));
-    check("PDUGetVersion", GetVersion(1, &ver, NULL), 0);
+    check("PDUGetVersion", GetVersion(1, &ver), 0);
     printf("       hw=%s fw=%s vendor=%s api=%s\n", ver.HwName, ver.FwName, ver.VendorName,
            ver.PDUApiSwName);
     printf("       fw_version=0x%08X mvci1=0x%08X mvci2=0x%08X\n", (unsigned)ver.FwVersion,
@@ -94,7 +94,9 @@ int main(int argc, char **argv) {
     PDU_MODULE_ITEM item;
     memset(&item, 0, sizeof(item));
     item.pModuleData = modules;
-    check("PDUGetModuleIds", GetModuleIds(1, &item), 0);
+    PDU_MODULE_ITEM *itemPtr = NULL;
+    check("PDUGetModuleIds", GetModuleIds(&itemPtr), 0);
+    if (itemPtr) item = *itemPtr;
     printf("       item_type=0x%04X entries=%u module_type=0x%02X name='%s'\n",
            (unsigned)item.ItemType, (unsigned)item.NumEntries,
            item.pModuleData ? (unsigned)item.pModuleData->ModuleTypeId : 0,
@@ -108,7 +110,9 @@ int main(int argc, char **argv) {
     PDU_RSC_ID_ITEM rsc;
     memset(&rsc, 0, sizeof(rsc));
     rsc.pResourceIdDataArray = &entry;
-    check("PDUGetResourceIds", GetResourceIds(1, 1, &rsc), 0);
+    PDU_RSC_ID_ITEM *rscPtr = NULL;
+    check("PDUGetResourceIds", GetResourceIds(1, NULL, &rscPtr), 0);
+    if (rscPtr) rsc = *rscPtr;
     if (rsc.pResourceIdDataArray && rsc.pResourceIdDataArray->pResourceIdArray) {
         UNUM32 n = rsc.pResourceIdDataArray->NumIds;
         if (n > 8) n = 8;
@@ -240,7 +244,7 @@ int main(int argc, char **argv) {
     check("PDUDisconnect", Disconnect(1, cll), 0);
     check("PDUDestroyComLogicalLink", DestroyCll(1, cll), 0);
 
-    check("PDUDestruct", Destruct(1), 0);
+    check("PDUDestruct", Destruct(), 0);
 
     printf("\nSONUÇ: %s (%d hata)\n", failures ? "BAŞARISIZ" : "C ABI TESTİ GEÇTİ", failures);
     FreeLibrary(dll);
