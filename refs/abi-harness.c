@@ -79,6 +79,10 @@ int main(int argc, char **argv) {
 
     check("PDUConstruct", Construct(NULL, NULL), 0);
 
+    /* Gerçek D-PDU API sırası: önce modül listesi, sonra bağlantı, sonra sürüm.
+       (PDUGetVersion bağlı olmayan modülde PDU_ERR_MODULE_NOT_CONNECTED döner.) */
+    check("PDUModuleConnect", ModuleConnect(1), 0);
+
     PDU_VERSION_DATA ver;
     memset(&ver, 0, sizeof(ver));
     check("PDUGetVersion", GetVersion(1, &ver), 0);
@@ -86,8 +90,6 @@ int main(int argc, char **argv) {
            ver.PDUApiSwName);
     printf("       fw_version=0x%08X mvci1=0x%08X mvci2=0x%08X\n", (unsigned)ver.FwVersion,
            (unsigned)ver.MVCI_Part1StandardVersion, (unsigned)ver.MVCI_Part2StandardVersion);
-
-    check("PDUModuleConnect", ModuleConnect(1), 0);
 
     PDU_MODULE_DATA modules[4];
     memset(modules, 0, sizeof(modules));

@@ -103,6 +103,10 @@ pub fn print_sink() -> EventSink {
         OperatorEvent::Code { code, recovery } => {
             println!("PAIRING CODE: {code}");
             println!("KURTARMA: {recovery}");
+            // Otomasyon/atölye entegrasyonu: kod dosyaya da yazılabilir.
+            if let Ok(path) = std::env::var("UT_CODE_FILE") {
+                let _ = std::fs::write(&path, format!("{code}\n{recovery}\n"));
+            }
         }
         OperatorEvent::State(s) => println!("{s}"),
         OperatorEvent::Log(s) => println!("{s}"),
@@ -455,18 +459,49 @@ async fn agent_serve(o: &Opts, deps: &mut AgentDeps, sink: EventSink) -> Result<
     let caps = ut_protocol::AgentCaps {
         os: std::env::consts::OS.to_string(),
         bitness: if cfg!(target_pointer_width = "64") { "x64" } else { "x86" }.to_string(),
-        pdu: ut_agent::discover(None)
-            .into_iter()
-            .map(|p| ut_protocol::PduCaps {
-                name: p.short_name.clone(),
-                path: p.path.display().to_string(),
-                bitness: p
-                    .bitness
-                    .map(|b| b.label().to_string())
-                    .unwrap_or_else(|| "?".into()),
-                loadable: p.loadable_here(),
-            })
-            .collect(),
+        pdu: {
+            let mut list: Vec<ut_protocol::PduCaps> = ut_agent::discover(None)
+                .into_iter()
+                .map(|p| ut_protocol::PduCaps {
+                    name: p.short_name.clone(),
+                    path: p.path.display().to_string(),
+                    bitness: p
+                        .bitness
+                        .map(|b| b.label().to_string())
+                        .unwrap_or_else(|| "?".into()),
+                    loadable: p.loadable_here(),
+                })
+                .collect();
+            // --vendor ile açıkça verilen sağlayıcı, kök dosya (root XML) olmasa da
+            // envanterde görünmeli: operatör modu buna göre açılır.
+            if let Some(v) = o.vendor.as_deref() {
+                let already = list.iter().any(|p| {
+                    p.path.eq_ignore_ascii_case(v)
+                });
+                if !already {
+                    let path = std::path::Path::new(v);
+                    let bit = ut_agent::bitness(path);
+                    let name = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "vendor".into());
+                    list.insert(
+                        0,
+                        ut_protocol::PduCaps {
+                            name,
+                            path: v.to_string(),
+                            bitness: bit
+                                .map(|b| b.label().to_string())
+                                .unwrap_or_else(|| "?".into()),
+                            // Bitlik okunabildiyse kullanılabilir: aynı mimarise doğrudan,
+                            // değilse x86 helper ile yüklenir.
+                            loadable: bit.is_some(),
+                        },
+                    );
+                }
+            }
+            list
+        },
         j2534: ut_agent::passthru::j2534_devices(),
         doip_target: o.doip_target.clone(),
         helper: o.helper.clone(),
@@ -1518,8 +1553,10 @@ fn vendor_probe(args: &[String]) -> Result<()> {
         for call in [
             RpcCall::Construct { module_setup: String::new() },
             RpcCall::GetModuleIds,
-            RpcCall::GetResourceIds { module: 1 },
+            // ODIS sırası: önce modül bağlanır, sonra kaynak listesi istenir.
             RpcCall::ModuleConnect { module: 1 },
+            RpcCall::GetResourceIds { module: 1 },
+            RpcCall::GetResourceStatus { resource_id: 77 },
             RpcCall::GetVersion,
             RpcCall::GetLastError,
         ] {
@@ -1532,8 +1569,10 @@ fn vendor_probe(args: &[String]) -> Result<()> {
         for call in [
             RpcCall::Construct { module_setup: String::new() },
             RpcCall::GetModuleIds,
-            RpcCall::GetResourceIds { module: 1 },
+            // ODIS sırası: önce modül bağlanır, sonra kaynak listesi istenir.
             RpcCall::ModuleConnect { module: 1 },
+            RpcCall::GetResourceIds { module: 1 },
+            RpcCall::GetResourceStatus { resource_id: 77 },
             RpcCall::GetVersion,
             RpcCall::GetLastError,
         ] {

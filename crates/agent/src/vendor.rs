@@ -34,8 +34,14 @@ type FnGetModuleIds = unsafe extern "system" fn(*mut *mut PduModuleItem) -> u32;
 type FnGetResourceIds =
     unsafe extern "system" fn(u32, *mut PduRscData, *mut *mut PduRscIdItem) -> u32;
 type FnGetResourceStatus = unsafe extern "system" fn(*mut PduRscStatusItem) -> u32;
-type FnGetLastError =
-    unsafe extern "system" fn(u32, u32, *mut u32, *mut c_char, *mut u32) -> u32;
+type FnGetLastError = unsafe extern "system" fn(
+    u32,          // hMod
+    u32,          // hCLL
+    *mut u32,     // T_PDU_ERR_EVT *pErrorCode
+    *mut u32,     // UNUM32 *phCoP
+    *mut u32,     // UNUM32 *pTimestamp
+    *mut u32,     // UNUM32 *pExtraErrorInfo
+) -> u32;
 type FnCreateCll =
     unsafe extern "system" fn(u32, *mut PduRscData, u32, *mut c_void, *mut u32, *mut PduFlagData) -> u32;
 type FnTwoHandles = unsafe extern "system" fn(u32, u32) -> u32;
@@ -171,7 +177,15 @@ impl VendorApi {
         };
         // ISO: PDUGetResourceIds(UNUM32 hMod, PDU_RSC_DATA *pRscData, PDU_RSC_ID_ITEM **pList)
         let _ = module_id;
-        let mut rsc: PduRscData = unsafe { std::mem::zeroed() };
+        // ISO: pRscData zorunlu (NULL → PDU_ERR_INVALID_PARAMETERS) ve IN/OUT.
+        // Pin tamponu verilerek "tüm kaynaklar" istenir.
+        let mut pins: Vec<ut_dpdu_abi::PduPinData> = vec![ut_dpdu_abi::PduPinData { dlc_pin_number: 0, dlc_pin_type_id: 0 }; 8];
+        let mut rsc = PduRscData {
+            bus_type_id: 0,
+            protocol_id: 0,
+            num_pin_data: pins.len() as u32,
+            p_dlc_pin_data: pins.as_mut_ptr(),
+        };
         let mut list: *mut PduRscIdItem = std::ptr::null_mut();
         let rc = unsafe { f(h_mod, &mut rsc, &mut list) };
         if rc != 0 {
@@ -632,11 +646,16 @@ impl VendorApi {
         let Some(f) = self.sym::<FnGetLastError>(b"PDUGetLastError\0") else {
             return (PDU_ERR_VALUE_NOT_SUPPORTED, "PDUGetLastError yok".into());
         };
+        // ISO: PDUGetLastError(hMod, hCLL, pErrorCode, phCoP, pTimestamp, pExtraErrorInfo)
         let mut code = 0u32;
-        let mut text = [0 as c_char; 256];
-        let mut size = text.len() as u32;
-        unsafe { f(1, 0, &mut code, text.as_mut_ptr(), &mut size) };
-        (code, unsafe { cstr(&text) })
+        let mut h_cop = 0u32;
+        let mut ts = 0u32;
+        let mut extra = 0u32;
+        let rc = unsafe { f(1, u32::MAX, &mut code, &mut h_cop, &mut ts, &mut extra) };
+        if rc != 0 {
+            return (rc, format!("PDUGetLastError rc=0x{rc:04X}"));
+        }
+        (code, format!("hCoP={h_cop} ts={ts} ek=0x{extra:04X}"))
     }
 }
 

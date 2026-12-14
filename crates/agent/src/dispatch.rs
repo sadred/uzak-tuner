@@ -11,6 +11,24 @@ fn err(c: u32) -> RpcReply {
 /// Vendor'ın döndürdüğü gerçek hMod (GetModuleIds'ten öğrenilir).
 static LAST_HMOD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
+/// Modül listesi bir kez okunur (bazı sağlayıcılar PDUGetModuleIds çağrılmadan
+/// PDUModuleConnect'te PDU_ERR_MODULE_NOT_CONNECTED döndürüyor).
+static MODULES_INIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn ensure_modules(api: &crate::vendor::VendorApi) {
+    use std::sync::atomic::Ordering;
+    if MODULES_INIT.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Ok(list) = api.get_module_ids(current_hmod()) {
+        if let Some(first) = list.first() {
+            if first.h_mod != 0 {
+                LAST_HMOD.store(first.h_mod, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 /// ISO çağrılarında sabit 1 yerine gerçek modül tutamacını kullan.
 fn current_hmod() -> u32 {
     use std::sync::atomic::Ordering;
@@ -18,7 +36,28 @@ fn current_hmod() -> u32 {
     if v == 0 { 1 } else { v }
 }
 
+/// Saha teşhisi: UT_MODLOG dosyasına çağrı + sonuç yazar (x86 helper ayrı süreç).
+fn mlog(line: &str) {
+    if let Ok(path) = std::env::var("UT_MODLOG") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+}
+
 pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
+    let reply = dispatch_inner(api, env);
+    mlog(&format!("{:<28} -> {:?}", short_name(&env.payload), reply));
+    reply
+}
+
+fn short_name(call: &RpcCall) -> String {
+    let dbg = format!("{call:?}");
+    dbg.split([' ', '{', '(']).next().unwrap_or("?").to_string()
+}
+
+fn dispatch_inner(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
     match &env.payload {
         RpcCall::Construct { module_setup } => match api.construct(module_setup) {
             0 => RpcReply::Ok,
@@ -76,10 +115,14 @@ pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
             0 => RpcReply::Status { status: 0 },
             c => err(c),
         },
-        RpcCall::ModuleConnect { module } => match api.module_connect(*module) {
-            0 => RpcReply::Ok,
-            c => err(c),
-        },
+        RpcCall::ModuleConnect { module } => {
+            ensure_modules(api);
+            let h = if *module <= 1 { current_hmod() } else { *module };
+            match api.module_connect(h) {
+                0 => RpcReply::Ok,
+                c => err(c),
+            }
+        }
         RpcCall::ModuleDisconnect { module } => match api.module_disconnect(*module) {
             0 => RpcReply::Ok,
             c => err(c),
@@ -87,6 +130,21 @@ pub fn dispatch(api: &VendorApi, env: &RpcEnvelope) -> RpcReply {
         RpcCall::GetModuleIds => match api.get_module_ids(current_hmod()) {
             Ok(list) => {
                 // Gerçek hMod'u öğren: sonraki çağrılar bununla yapılır.
+                // Saha teşhisi: UT_MODLOG=<dosya> ile modül listesi diske yazılır
+                // (x86 helper ayrı süreç olduğu için stderr görünmez).
+                if let Ok(path) = std::env::var("UT_MODLOG") {
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                        for m in list.iter() {
+                            let _ = writeln!(
+                                f,
+                                "type=0x{:04X} ({}), hMod={}, ad={:?}",
+                                m.module_type_id, m.module_type_id, m.h_mod, m.module_name
+                            );
+                        }
+                        let _ = writeln!(f, "--- toplam {}", list.len());
+                    }
+                }
                 if let Some(first) = list.first() {
                     if first.h_mod != 0 {
                         LAST_HMOD.store(first.h_mod, std::sync::atomic::Ordering::Relaxed);
