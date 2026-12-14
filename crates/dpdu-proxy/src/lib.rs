@@ -556,13 +556,13 @@ pub extern "system" fn PDURegisterEventCallback(
 
 #[no_mangle]
 pub extern "system" fn PDUGetObjectId(
-    _h_mod: u32,
-    _obj_type: u32,
+    obj_type: u32,
     short_name: *const c_char,
     object_id: *mut u32,
 ) -> u32 {
+    // ISO 22900-2: PDUGetObjectId(T_PDU_OBJT, CHAR8*, UNUM32*) — **üç** argüman.
     let name = unsafe { read_cstr(short_name) };
-    let table = match _obj_type {
+    let table = match obj_type {
         0x8022 => "bustype",
         0x8021 => "protocol",
         0x8025 => "pintype",
@@ -570,16 +570,15 @@ pub extern "system" fn PDUGetObjectId(
         _ => "cp",
     };
     match rpc(RpcCall::GetObjectId { table: table.into(), name: name.clone() }) {
-        Ok(RpcReply::ObjectId { data }) => {
-            if let Some(id) = data.object_id {
+        Ok(RpcReply::ObjectId { data }) => match data.object_id {
+            Some(id) => {
                 if !object_id.is_null() {
                     unsafe { *object_id = id };
                 }
                 PDU_STATUS_NOERROR
-            } else {
-                PDU_ERR_ID_NOT_SUPPORTED
             }
-        }
+            None => PDU_ERR_ID_NOT_SUPPORTED,
+        },
         Ok(_) => PDU_ERR_ID_NOT_SUPPORTED,
         Err(c) => c,
     }

@@ -1528,6 +1528,89 @@ async fn doip_client(addr: &str, uds_hex: &str) -> Result<()> {
 // vendor-probe: bir D-PDU DLL'ini doğrudan sına (gerçek donanım/firmware testi)
 // ---------------------------------------------------------------------------
 
+/// `obj-probe`: PDUGetObjectId davranışını sıra/argüman varyantlarıyla sınar.
+fn obj_probe(args: &[String]) -> Result<()> {
+    use ut_dpdu_api::*;
+    let mut dll: Option<String> = None;
+    let mut helper: Option<String> = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--dll" => dll = it.next().cloned(),
+            "--helper" => helper = it.next().cloned(),
+            _ => {}
+        }
+    }
+    let dll = dll.ok_or_else(|| anyhow!("--dll gerekli"))?;
+    let path = std::path::Path::new(&dll);
+    let bit = ut_agent::bitness(path);
+    println!("DLL: {dll}\nbitlik: {:?}", bit.map(|b| b.label()));
+    let env = |call: RpcCall| RpcEnvelope { session_id: 1, request_id: 1, payload: call };
+
+    let same_bitness = bit.map(|b| b.host()).unwrap_or(false);
+    let mut run = |api: &ut_agent::VendorApi, call: RpcCall| {
+        let reply = ut_agent::dispatch(api, &env(call.clone()));
+        println!("{:?} -> {:?}", call, reply);
+    };
+
+    if same_bitness {
+        let api = ut_agent::VendorApi::load(path)?;
+        run(&api, RpcCall::Construct { module_setup: String::new() });
+        for name in ["ISO_11898_2_DWCAN", "ISO_11898_3_DWFTCAN", "IEEE_802_3"] {
+            run(&api, RpcCall::GetObjectId { table: "bustype".into(), name: name.into() });
+        }
+        for name in ["ISO_15765_3_on_ISO_15765_2", "ISO_11898_RAW", "ISO_OBD_on_ISO_15765_4"] {
+            run(&api, RpcCall::GetObjectId { table: "protocol".into(), name: name.into() });
+        }
+        run(&api, RpcCall::GetObjectId { table: "cp".into(), name: "CP_CanPhysReqId".into() });
+        run(&api, RpcCall::GetObjectId { table: "pintype".into(), name: "HI".into() });
+        println!("--- ModuleConnect sonrası tekrar ---");
+        run(&api, RpcCall::GetModuleIds);
+        run(&api, RpcCall::ModuleConnect { module: 1 });
+        run(&api, RpcCall::GetObjectId { table: "bustype".into(), name: "ISO_11898_2_DWCAN".into() });
+        run(&api, RpcCall::GetObjectId { table: "protocol".into(), name: "ISO_15765_3_on_ISO_15765_2".into() });
+    } else {
+        let helper_exe = helper.ok_or_else(|| anyhow!("bitlik uyuşmuyor: --helper gerekli"))?;
+        let mut h = ut_agent::HelperClient::spawn(std::path::Path::new(&helper_exe), path)?;
+        let mut seq: Vec<RpcCall> = vec![RpcCall::Construct { module_setup: String::new() }];
+        for name in ["ISO_11898_2_DWCAN", "ISO_11898_3_DWFTCAN", "IEEE_802_3"] {
+            seq.push(RpcCall::GetObjectId { table: "bustype".into(), name: name.into() });
+        }
+        for name in ["ISO_15765_3_on_ISO_15765_2", "ISO_11898_RAW", "ISO_OBD_on_ISO_15765_4"] {
+            seq.push(RpcCall::GetObjectId { table: "protocol".into(), name: name.into() });
+        }
+        seq.push(RpcCall::GetObjectId { table: "cp".into(), name: "CP_CanPhysReqId".into() });
+        for (i, call) in seq.into_iter().enumerate() {
+            let mut e = env(call.clone());
+            e.request_id = i as u64 + 1;
+            match h.call(&e) {
+                Ok(reply) => println!("{:?} -> {:?}", call, reply),
+                Err(err) => {
+                    println!("{:?} -> helper HATA: {err}", call);
+                    break;
+                }
+            }
+        }
+        println!("--- ModuleConnect sonrası tekrar ---");
+        for call in [RpcCall::GetModuleIds, RpcCall::ModuleConnect { module: 1 }] {
+            match h.call(&env(call.clone())) {
+                Ok(reply) => println!("{:?} -> {:?}", call, reply),
+                Err(err) => println!("{:?} -> helper HATA: {err}", call),
+            }
+        }
+        for call in [
+            RpcCall::GetObjectId { table: "bustype".into(), name: "ISO_11898_2_DWCAN".into() },
+            RpcCall::GetObjectId { table: "protocol".into(), name: "ISO_15765_3_on_ISO_15765_2".into() },
+        ] {
+            match h.call(&env(call.clone())) {
+                Ok(reply) => println!("{:?} -> {:?}", call, reply),
+                Err(err) => println!("{:?} -> helper HATA: {err}", call),
+            }
+        }
+    }
+    Ok(())
+}
+
 fn vendor_probe(args: &[String]) -> Result<()> {
     use ut_dpdu_api::*;
     let mut dll: Option<String> = None;
@@ -1777,6 +1860,7 @@ async fn main() -> Result<()> {
             selftest(o.pings).await
         }
         "drivers" => drivers_cmd(rest),
+        "obj-probe" => obj_probe(rest),
         "vendor-probe" => vendor_probe(rest),
         "net-adapter" => net_adapter_cmd(rest),
         "fake-doip" => {
