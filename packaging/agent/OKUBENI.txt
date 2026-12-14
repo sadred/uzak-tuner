@@ -1,0 +1,50 @@
+UZAK TUNER · AJAN
+=================
+
+Ne işe yarar
+------------
+Teknisyeniniz sizinle uzaktan çalışırken **aracınıza takılı OBD adaptörünü**
+onun bilgisayarına açar. Ekranınız, dosyalarınız, klavyeniz paylaşılmaz —
+yalnız teşhis adaptörü paylaşılır.
+
+Kurulum (yönetici gerekmez)
+---------------------------
+1. Bu klasörü bilgisayarınıza kopyalayın (masaüstü yeterli).
+2. `kur.cmd` dosyasına çift tıklayın.
+   - Program `%LOCALAPPDATA%\UzakTuner` klasörüne kopyalanır.
+   - Masaüstü ve Başlat menüsüne "Uzak Tuner - Ajan" kısayolu eklenir.
+   - Kaldırmak için aynı klasördeki `kaldir.cmd` çalıştırılır.
+3. Kısayola çift tıklayıp uygulamayı açın.
+
+Bağlanma
+--------
+1. OBD adaptörünü araca ve bilgisayara takın.
+2. Teknisyenin gönderdiği **eşleşme kodunu** (ör. `ABCDE-12345-...`) kutuya
+   yapıştırın, **Bağlan**'a basın.
+3. "Bağlı" yazısı yeşile döndüğünde hazırsınız. Alttaki günlükte adaptörün
+   adı görünür (ör. `EDIC_D_PDU_API_OE` = VAS 5054A/6154A).
+
+Kod nereden gelir
+-----------------
+Kod tek kullanımlıktır ve kısa süre geçerlidir. Teknisyen yeni bir oturum
+açtığında **yeni kod** ister; eski kod çalışmaz.
+
+Güvenlik
+--------
+- Trafik uçtan uca şifrelenir (TLS 1.3); aktarma sunucusu içeriği okuyamaz.
+- Ajan yalnız adaptör çağrılarını taşır; dosya/sistem komutu yolu yoktur.
+- Oturum sırasında bilgisayarın uyuması engellenir (kapatılabilir).
+- Windows Update'i 7 gün duraklatma isteğe bağlıdır (yönetici onayı ister).
+
+Sorun giderme
+-------------
+| Belirti | Çözüm |
+|---|---|
+| "Kod geçersiz" | Kod süresi dolmuş; teknisyenden yeni kod isteyin |
+| Adaptör listesi boş | Adaptör takılı değil ya da sürücüsü kurulu değil; sürücüyü kurup yeniden bağlanın |
+| Bağlanmıyor | İnternet/hotspot bağlantısını deneyin; güvenlik duvarı 443 çıkışına izin vermeli |
+| Pencere açılmıyor | `UzakTuner-Agent.exe` dosyasını komut satırından çalıştırıp hata metnini paylaşın |
+
+Sürüm
+-----
+`surum.txt` dosyasında sürüm ve derleme zamanı yazar.

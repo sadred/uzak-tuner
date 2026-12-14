@@ -29,3 +29,4 @@ desktop.ini
 docs/*.png
 gui-*.png
 crates/cli/src/*.bak
+dist/

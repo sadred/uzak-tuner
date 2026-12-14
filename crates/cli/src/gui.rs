@@ -281,6 +281,14 @@ struct Ui {
     protect_sleep: bool,
     protect_wu: bool,
     running: bool,
+    /// Oturum görevini iptal edebilmek için kalıcı runtime.
+    rt: Option<std::sync::Arc<tokio::runtime::Runtime>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+    /// "Yeni lobi" için son oturum seçenekleri.
+    last_opts: Option<Opts>,
+    /// Test kancası: `UT_GUI_AUTO_LOBBY=<sn>` ile lobiyi otomatik yenile.
+    auto_lobby: Option<std::time::Duration>,
+    last_spawn: Option<std::time::Instant>,
 }
 
 impl Ui {
@@ -306,6 +314,15 @@ impl Ui {
             protect_sleep: true,
             protect_wu: false,
             running: false,
+            rt: None,
+            task: None,
+            last_opts: None,
+            auto_lobby: std::env::var("UT_GUI_AUTO_LOBBY")
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .filter(|v| *v > 0)
+                .map(std::time::Duration::from_secs),
+            last_spawn: None,
         }
     }
 
@@ -355,31 +372,58 @@ impl Ui {
         }
     }
 
+    fn runtime(&mut self) -> Option<std::sync::Arc<tokio::runtime::Runtime>> {
+        if self.rt.is_none() {
+            match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                Ok(rt) => self.rt = Some(std::sync::Arc::new(rt)),
+                Err(e) => {
+                    self.log(format!("runtime kurulamadı: {e}"));
+                    return None;
+                }
+            }
+        }
+        self.rt.clone()
+    }
+
     fn spawn_session(&mut self, opts: Opts, role: Role) {
+        // Eski oturum varsa iptal et (yeni lobi / yeniden bağlanma).
+        if let Some(t) = self.task.take() {
+            t.abort();
+        }
+        let Some(rt) = self.runtime() else { return };
         let (tx, rx) = channel::<OperatorEvent>();
         let sink: EventSink = Arc::new(move |e: OperatorEvent| {
             let _ = tx.send(e);
         });
         self.rx = Some(rx);
         self.running = true;
-        std::thread::spawn(move || {
-            let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-                Ok(rt) => rt,
-                Err(e) => {
-                    eprintln!("runtime: {e}");
-                    return;
-                }
+        self.last_opts = Some(opts.clone());
+        self.last_spawn = Some(std::time::Instant::now());
+        self.task = Some(rt.spawn(async move {
+            let r = match role {
+                Role::Operator => operator_session(opts, None, sink).await.map(|_| ()),
+                Role::Agent => agent_session(opts, sink).await.map(|_| ()),
             };
-            rt.block_on(async move {
-                let r = match role {
-                    Role::Operator => operator_session(opts, None, sink).await.map(|_| ()),
-                    Role::Agent => agent_session(opts, sink).await.map(|_| ()),
-                };
-                if let Err(e) = r {
-                    eprintln!("oturum kapandı: {e}");
-                }
-            });
-        });
+            if let Err(e) = r {
+                eprintln!("oturum kapandı: {e}");
+            }
+        }));
+    }
+
+    /// Yeni lobi: eski oturumu iptal edip sıfırdan kod üretir.
+    fn new_lobby(&mut self) {
+        let Some(opts) = self.last_opts.clone() else {
+            self.log("oturum seçeneği yok");
+            return;
+        };
+        self.caps = None;
+        self.code.clear();
+        self.recovery.clear();
+        self.rtts.clear();
+        self.copied_at = None;
+        self.state = "yeni lobi açılıyor…".into();
+        self.log("yeni lobi isteniyor…");
+        self.spawn_session(opts, Role::Operator);
     }
 
     fn connected(&self) -> bool {
@@ -400,6 +444,13 @@ impl eframe::App for Ui {
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         self.pump();
+
+        // Test kancası: UT_GUI_AUTO_LOBBY=<sn> ile lobi otomatik yenilenir.
+        if let (Some(every), Some(last)) = (self.auto_lobby, self.last_spawn) {
+            if self.role == Role::Operator && last.elapsed() >= every {
+                self.new_lobby();
+            }
+        }
 
         // — üst bar —
         egui::TopBottomPanel::top("top")
@@ -434,6 +485,20 @@ impl eframe::App for Ui {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).size(10.0).color(muted()));
+                        if self.role == Role::Operator {
+                            ui.add_space(8.0);
+                            if ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new("Yeni lobi").size(11.0))
+                                        .fill(egui::Color32::TRANSPARENT)
+                                        .stroke(egui::Stroke::new(1.0, border()))
+                                        .corner_radius(egui::CornerRadius::same(8)),
+                                )
+                                .clicked()
+                            {
+                                self.new_lobby();
+                            }
+                        }
                         ui.add_space(8.0);
                         // tema segmenti
                         egui::Frame::new()

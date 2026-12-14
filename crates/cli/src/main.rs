@@ -134,6 +134,7 @@ impl Opts {
     }
 }
 
+#[derive(Clone)]
 struct Opts {
     relay: String,
     code: Option<String>,
