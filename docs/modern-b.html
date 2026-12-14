@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Uzak Tuner — modern B</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1000px;height:720px;background:#f4f6fb;font-family:"Inter","Segoe UI",system-ui,sans-serif;color:#141824}
+  .app{width:1000px;height:720px;display:flex;flex-direction:column;background:#f4f6fb}
+  .top{height:56px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid #e6e9f2}
+  .brand{font-size:12px;letter-spacing:.22em;font-weight:700;color:#141824}
+  .role{font-size:10px;letter-spacing:.12em;padding:3px 9px;border-radius:999px;background:#eef0fb;color:#4b52a8;border:1px solid #dcdff8}
+  .pill{display:flex;align-items:center;gap:7px;font-size:11px;padding:5px 11px;border-radius:999px;background:#eafaf0;border:1px solid #bfe9d1;color:#1a7f45}
+  .dot{width:6px;height:6px;border-radius:50%;background:#17a75a}
+  .seg{margin-left:auto;display:flex;background:#f1f3f9;border:1px solid #e2e6f0;border-radius:10px;overflow:hidden}
+  .seg span{font-size:10.5px;padding:6px 11px;color:#78809a}
+  .seg span.on{background:#fff;color:#141824;box-shadow:0 1px 3px rgba(20,24,36,.10)}
+  .ver{font-size:10px;color:#98a0b5}
+  .hero{padding:26px 20px 18px;text-align:center;background:
+     radial-gradient(600px 220px at 50% 0%, #e9ecff, transparent 70%), #f4f6fb}
+  .lbl{font-size:10px;letter-spacing:.2em;color:#8b93a9;margin-bottom:12px}
+  .code{font-family:ui-monospace,"JetBrains Mono",Consolas,monospace;font-size:30px;letter-spacing:.09em;line-height:1.42;color:#141824}
+  .code span{color:#5b62c9}
+  .copy{margin-top:16px;display:inline-block;padding:11px 30px;border-radius:12px;background:#4b52c9;color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 22px rgba(75,82,201,.30)}
+  .sub{font-size:10.5px;color:#8b93a9;margin-top:10px}
+  .grid{flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;padding:0 20px 16px}
+  .card{background:#fff;border:1px solid #e6e9f2;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(20,24,36,.05)}
+  .k{font-size:9.5px;letter-spacing:.16em;color:#98a0b5;margin-bottom:10px}
+  .big{font-size:26px;font-weight:700;letter-spacing:-.02em}
+  .unit{font-size:12px;color:#8b93a9;font-weight:500}
+  .spark{display:flex;align-items:flex-end;gap:3px;height:44px;margin-top:12px}
+  .spark i{flex:1;background:#c9cdf6;border-radius:2px}
+  .spark i.hi{background:#4b52c9}
+  .prow{display:flex;align-items:center;gap:9px;font-size:12px;padding:7px 0;border-bottom:1px solid #f0f2f8}
+  .prow:last-child{border:0}
+  .pdot{width:7px;height:7px;border-radius:50%;background:#17a75a}
+  .pdot.off{background:#c9cede}
+  .tag{margin-left:auto;font-size:9.5px;padding:2px 7px;border-radius:6px;background:#fff5e6;color:#a56a12;border:1px solid #f5dfb8}
+  .mrow{display:flex;align-items:center;gap:9px;font-size:11.5px;padding:8px 10px;border-radius:10px;border:1px solid #e6e9f2;margin-bottom:7px}
+  .mrow.on{border-color:#b9bef0;background:#f3f4ff}
+  .radio{width:13px;height:13px;border-radius:50%;border:1.5px solid #c9cede}
+  .radio.on{border-color:#4b52c9;background:radial-gradient(circle at 50% 50%,#4b52c9 0 42%,transparent 45%)}
+  .why{margin-left:auto;font-size:9.5px;color:#98a0b5}
+  .log{margin:0 20px 18px;border-radius:14px;background:#fff;border:1px solid #e6e9f2;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#6f7790;line-height:1.9}
+  .log b{color:#2a3040;font-weight:500}
+</style></head>
+<body><div class="app">
+  <div class="top">
+    <span class="brand">UZAK TUNER</span><span class="role">OPERATÖR</span>
+    <span class="pill"><span class="dot"></span>Bağlı · 3.4 ms</span>
+    <div class="seg"><span class="on">Sistem</span><span>Açık</span><span>Koyu</span></div>
+    <span class="ver">v0.1.0</span>
+  </div>
+  <div class="hero">
+    <div class="lbl">MÜŞTERİYE GÖNDER</div>
+    <div class="code">LTCR7-DKMF9-OH5JV-SDMKU<br><span>E62LC-DZ3GE-7TB2P-N42FV</span></div>
+    <div class="copy">Kodu kopyala</div>
+    <div class="sub">Müşteri Agent'ta yapıştırıp Bağlan'a basar · 120 s geçerli</div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="k">GECİKME</div>
+      <div class="big">3.4 <span class="unit">ms</span></div>
+      <div class="spark"><i style="height:30%"></i><i style="height:52%"></i><i style="height:26%"></i><i class="hi" style="height:78%"></i><i style="height:44%"></i><i style="height:64%"></i><i style="height:36%"></i><i class="hi" style="height:88%"></i><i style="height:50%"></i><i style="height:70%"></i></div>
+    </div>
+    <div class="card">
+      <div class="k">ARAÇ TARAFI</div>
+      <div class="prow"><span class="pdot"></span>EDIC_…_OS<span class="tag">x86</span></div>
+      <div class="prow"><span class="pdot"></span>EDIC_…_OE<span class="tag">x86</span></div>
+      <div class="prow"><span class="pdot off"></span>XS_…_OS<span class="tag">yol yok</span></div>
+    </div>
+    <div class="card">
+      <div class="k">MOD</div>
+      <div class="mrow on"><span class="radio on"></span>D-PDU Native<span class="why">seçili</span></div>
+      <div class="mrow"><span class="radio"></span>Direct DoIP<span class="why">hedef yok</span></div>
+      <div class="mrow"><span class="radio"></span>J2534<span class="why">kayıt yok</span></div>
+    </div>
+  </div>
+  <div class="log">
+    <div><b>03:12:44</b> eşleşme kodu üretildi</div>
+    <div>03:12:51 ajan bağlandı · kimlik doğrulandı (TLS 1.3)</div>
+  </div>
+</div></body></html>
