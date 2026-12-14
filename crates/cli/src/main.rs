@@ -335,7 +335,7 @@ struct AgentDeps {
 }
 
 fn load_agent_deps(o: &Opts) -> Result<AgentDeps> {
-    let mut helper = match (o.helper.as_deref(), o.vendor.as_deref()) {
+    let helper = match (o.helper.as_deref(), o.vendor.as_deref()) {
         (Some("auto"), _) => {
             // Kendi mimarimize uymayan ilk kurulu provider'ı x86 helper ile kullan.
             let exe = std::env::current_exe()?;
@@ -395,7 +395,7 @@ fn load_agent_deps(o: &Opts) -> Result<AgentDeps> {
         None => None,
     };
 
-    let mut doip = o.doip_target.clone().map(ut_agent::DoipLink::new);
+    let doip = o.doip_target.clone().map(ut_agent::DoipLink::new);
     if let Some(addr) = o.doip_target.as_deref() {
         println!("DoIP geçidi hedefi: {addr}");
     }
@@ -1419,7 +1419,7 @@ async fn read_doip_frame(sock: &mut tokio::net::TcpStream) -> std::io::Result<Ve
 
 /// DoIP sınama istemcisi: yönlendirme aktivasyonu + tek UDS isteği.
 async fn doip_client(addr: &str, uds_hex: &str) -> Result<()> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     use ut_doip::pt;
     let uds = ut_protocol::hex_decode(uds_hex).ok_or_else(|| anyhow!("--uds hex çözülemedi"))?;
     let mut sock = tokio::net::TcpStream::connect(addr)

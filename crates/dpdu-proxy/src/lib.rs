@@ -466,7 +466,8 @@ pub extern "system" fn PDUCancelComPrimitive(h_mod: u32, h_cop: u32) -> u32 {
 
 static mut EVT: PduEventItem = unsafe { std::mem::zeroed() };
 static mut RDATA: PduResultData = unsafe { std::mem::zeroed() };
-static mut RBUF: [u8; 8192] = [0; 8192];
+const RBUF_LEN: usize = 8192;
+static mut RBUF: [u8; RBUF_LEN] = [0; RBUF_LEN];
 
 #[no_mangle]
 pub extern "system" fn PDUGetEventItem(
@@ -479,7 +480,7 @@ pub extern "system" fn PDUGetEventItem(
     }
     match rpc(RpcCall::GetEventItem { max_items: 1 }) {
         Ok(RpcReply::ComPrimitiveDone { primitive, result, data, timestamp_ms }) => unsafe {
-            let n = data.len().min(RBUF.len());
+            let n = data.len().min(RBUF_LEN);
             RBUF[..n].copy_from_slice(&data[..n]);
             let buf = &mut *(&raw mut RBUF);
             RDATA = PduResultData::default();

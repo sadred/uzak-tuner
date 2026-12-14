@@ -10,7 +10,8 @@ use ut_dpdu_abi::*;
 
 /// Bekleyen UDS yanıtları (basit olay kuyruğu).
 static EVENTS: Mutex<VecDeque<Vec<u8>>> = Mutex::new(VecDeque::new());
-static mut RESULT_BUF: [u8; 512] = [0; 512];
+const RESULT_BUF_LEN: usize = 512;
+static mut RESULT_BUF: [u8; RESULT_BUF_LEN] = [0; RESULT_BUF_LEN];
 static mut RESULT: PduResultData = unsafe { std::mem::zeroed() };
 static mut EVENT: PduEventItem = unsafe { std::mem::zeroed() };
 
@@ -255,7 +256,7 @@ pub extern "system" fn PDUGetEventItem(_h: u32, cll: *mut u32, item: *mut PduEve
         return PDU_ERR_EVENT_QUEUE_EMPTY;
     };
     unsafe {
-        let n = data.len().min(RESULT_BUF.len());
+        let n = data.len().min(RESULT_BUF_LEN);
         RESULT_BUF[..n].copy_from_slice(&data[..n]);
         RESULT.num_data_bytes = n as u32;
         RESULT.p_data_bytes = (&raw mut RESULT_BUF).cast::<u8>();

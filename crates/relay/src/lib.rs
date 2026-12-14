@@ -25,6 +25,7 @@ struct Lobby {
     resume_verifier: String,
     operator: Option<mpsc::UnboundedSender<Message>>,
     agent: Option<mpsc::UnboundedSender<Message>>,
+    #[allow(dead_code)]
     created: Instant,
     last_activity: Instant,
 }
@@ -81,7 +82,7 @@ pub async fn serve(
     });
 
     loop {
-        let (mut sock, peer) = listener.accept().await?;
+        let (sock, peer) = listener.accept().await?;
         let st = state.clone();
         let acc = acceptor.clone();
         tokio::spawn(async move {

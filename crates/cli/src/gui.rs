@@ -52,13 +52,13 @@ fn visuals(dark: bool) -> egui::Visuals {
         v.override_text_color = Some(text());
         v.hyperlink_color = accent();
         v.selection.bg_fill = accent();
-        v.selection.stroke = egui::Stroke::new(1.0, text());
+        v.selection.stroke = egui::Stroke::new(1.0_f32, text());
         v.widgets.noninteractive.bg_fill = surface();
-        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, border());
+        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, border());
         v.widgets.inactive.bg_fill = egui::Color32::from_rgb(26, 30, 40);
-        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, border());
+        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, border());
         v.widgets.hovered.bg_fill = egui::Color32::from_rgb(34, 39, 52);
-        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, accent());
+        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, accent());
         v.widgets.active.bg_fill = egui::Color32::from_rgb(42, 47, 64);
     }
     v
@@ -68,7 +68,7 @@ fn visuals(dark: bool) -> egui::Visuals {
 fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(surface())
-        .stroke(egui::Stroke::new(1.0, border()))
+        .stroke(egui::Stroke::new(1.0_f32, border()))
         .corner_radius(egui::CornerRadius::same(16))
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
@@ -90,7 +90,7 @@ fn label_upper(ui: &mut egui::Ui, s: &str) {
 fn pill(ui: &mut egui::Ui, text: &str, fg: egui::Color32, bg_fill: egui::Color32) {
     egui::Frame::new()
         .fill(bg_fill)
-        .stroke(egui::Stroke::new(1.0, fg.gamma_multiply(0.35)))
+        .stroke(egui::Stroke::new(1.0_f32, fg.gamma_multiply(0.35)))
         .corner_radius(egui::CornerRadius::same(20))
         .inner_margin(egui::Margin::symmetric(10, 4))
         .show(ui, |ui| {
@@ -101,7 +101,7 @@ fn pill(ui: &mut egui::Ui, text: &str, fg: egui::Color32, bg_fill: egui::Color32
 fn chip(ui: &mut egui::Ui, key: &str, value: &str) {
     egui::Frame::new()
         .fill(egui::Color32::from_rgb(26, 30, 40))
-        .stroke(egui::Stroke::new(1.0, border()))
+        .stroke(egui::Stroke::new(1.0_f32, border()))
         .corner_radius(egui::CornerRadius::same(11))
         .inner_margin(egui::Margin::symmetric(11, 8))
         .show(ui, |ui| {
@@ -491,7 +491,7 @@ impl eframe::App for Ui {
                                 .add(
                                     egui::Button::new(egui::RichText::new("Yeni lobi").size(11.0))
                                         .fill(egui::Color32::TRANSPARENT)
-                                        .stroke(egui::Stroke::new(1.0, border()))
+                                        .stroke(egui::Stroke::new(1.0_f32, border()))
                                         .corner_radius(egui::CornerRadius::same(8)),
                                 )
                                 .clicked()
@@ -503,7 +503,7 @@ impl eframe::App for Ui {
                         // tema segmenti
                         egui::Frame::new()
                             .fill(egui::Color32::from_rgb(26, 30, 40))
-                            .stroke(egui::Stroke::new(1.0, border()))
+                            .stroke(egui::Stroke::new(1.0_f32, border()))
                             .corner_radius(egui::CornerRadius::same(9))
                             .inner_margin(egui::Margin::symmetric(3, 3))
                             .show(ui, |ui| {
@@ -633,7 +633,7 @@ impl Ui {
                             .add(
                                 egui::Button::new(egui::RichText::new("Kurtarma ⧉").size(12.0))
                                     .fill(egui::Color32::TRANSPARENT)
-                                    .stroke(egui::Stroke::new(1.0, border()))
+                                    .stroke(egui::Stroke::new(1.0_f32, border()))
                                     .corner_radius(egui::CornerRadius::same(10)),
                             )
                             .clicked()
@@ -805,7 +805,7 @@ impl Ui {
                         egui::Color32::from_rgb(24, 27, 36)
                     })
                     .stroke(egui::Stroke::new(
-                        1.0,
+                        1.0_f32,
                         if on { accent().gamma_multiply(0.55) } else { border() },
                     ))
                     .corner_radius(egui::CornerRadius::same(10))
@@ -880,7 +880,7 @@ impl Ui {
                             .add(
                                 egui::Button::new(egui::RichText::new("Yapıştır").size(12.0))
                                     .fill(egui::Color32::TRANSPARENT)
-                                    .stroke(egui::Stroke::new(1.0, border()))
+                                    .stroke(egui::Stroke::new(1.0_f32, border()))
                                     .corner_radius(egui::CornerRadius::same(10)),
                             )
                             .clicked()
@@ -1003,7 +1003,7 @@ impl Ui {
     }
 }
 
-fn run_ui(title: &str, mut ui: Ui) -> anyhow::Result<()> {
+fn run_ui(title: &str, ui: Ui) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1000.0, 720.0])

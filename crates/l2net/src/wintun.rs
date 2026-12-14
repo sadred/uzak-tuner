@@ -30,6 +30,8 @@ type FnGetAdapterLuid = unsafe extern "system" fn(*mut c_void, *mut u64);
 
 /// Wintun işlevleri (eksik olanlar `None`).
 pub struct WintunApi {
+    /// DLL tutamağı okunmaz ama alan **tutulmalı**: düşerse işlev işaretçileri ölür.
+    #[allow(dead_code)]
     lib: libloading::Library,
     create_adapter: Option<FnCreateAdapter>,
     open_adapter: Option<FnOpenAdapter>,
