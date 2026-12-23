@@ -261,8 +261,13 @@ fn append_block(xml: &str, block: &str) -> String {
     let close = "</MVCI_PDU_API_ROOT>";
     match xml.rfind(close) {
         Some(i) => {
-            let mut out = String::with_capacity(xml.len() + block.len());
+            // Blok HER ZAMAN kendi satırından başlamalı: aksi hâlde yorum önceki
+            // bloğun satırına yapışır ve geri yükleme sırasında o bloklar da silinir.
+            let mut out = String::with_capacity(xml.len() + block.len() + 2);
             out.push_str(&xml[..i]);
+            if !xml[..i].ends_with('\n') {
+                out.push('\n');
+            }
             out.push_str(block);
             out.push_str(&xml[i..]);
             out
@@ -342,50 +347,116 @@ pub fn restore(xml: &str) -> (String, usize) {
     let mut out = xml.to_string();
     let mut restored = 0usize;
 
-    // 1) REMOTE_UDS_BACKUP yorumlarını çöz
+    // 1) Kurulumda yoruma alınan orijinal blokları geri aç
     loop {
         let Some(bi) = out.find(BACKUP_BEGIN) else { break };
-        let comment_start = out[..bi].rfind("<!--").unwrap_or(bi);
-        let comment_start = out[..comment_start].rfind('\n').map(|i| i + 1).unwrap_or(comment_start);
-        let Some(ei_rel) = out[bi..].find(&format!("{BACKUP_END}")) else { break };
+        let comment_start = match out[..bi].rfind("<!--") {
+            Some(c) => {
+                // Yorum kendi satırının başındaysa satır girintisini de değiştirime dahil et
+                let ls = out[..c].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                if out[ls..c].trim().is_empty() { ls } else { c }
+            }
+            None => break,
+        };
+        let Some(ei_rel) = out[bi..].find(BACKUP_END) else { break };
         let end_marker = bi + ei_rel;
         let Some(close_rel) = out[end_marker..].find("-->") else { break };
         let comment_end = end_marker + close_rel + 3;
-
-        let inner = &out[comment_start..comment_end];
-        let original = extract_backed_up(inner);
-        out.replace_range(comment_start..comment_end, &original);
+        let inner = out[comment_start..comment_end].to_string();
+        let original = extract_backed_up(&inner);
+        // Yorumdan sonraki satir sonu da original'in sonundaki newline ile cakismasin
+        let mut after = comment_end;
+        if out[after..].starts_with("\r\n") {
+            after += 2;
+        } else if out[after..].starts_with('\n') {
+            after += 1;
+        }
+        out.replace_range(comment_start..after, &original);
         restored += 1;
     }
 
-    // 2) bizim eklediğimiz alias bloklarını (VCTool) kaldır
-    let mut idx = 0usize;
-    while idx < out.len() {
-        let Some(rel) = out[idx..].find(OURS_MARK) else { break };
-        let mark_pos = idx + rel;
-        // işaretli bloğun tamamını (yorum + MVCI_PDU_API) bul
-        let line_start = out[..mark_pos].rfind('\n').map(|p| p + 1).unwrap_or(mark_pos);
-        let Some(block_rel) = out[mark_pos..].find("<MVCI_PDU_API") else { break };
-        let block_start = mark_pos + block_rel;
-        let Some(close_rel) = out[block_start..].find("</MVCI_PDU_API>") else { break };
-        let block_end = block_start + close_rel + "</MVCI_PDU_API>".len();
-        // varsa kapanış yorumunu da ye
-        let tail = &out[block_end..];
-        let extra = if let Some(p) = tail.find(&format!("uzak-tuner:remote end")) {
-            if p < 64 {
-                tail[p..].find("-->").map(|c| p + c + 3).unwrap_or(0)
-            } else {
-                0
-            }
-        } else {
-            0
+    // 2) Bizim eklediğimiz (ya da yönlendirdiğimiz) blokları kaldır.
+    //    ÖNEMLİ: yorum önceki blokla aynı satırda olabilir — satır başından değil,
+    //    kendi `<!--` yorumumuzdan itibaren sil.
+    let mut guard = 0usize;
+    while guard < 64 {
+        guard += 1;
+        let Some(mark_pos) = out.find(OURS_MARK) else { break };
+        let begin = match out[..mark_pos].rfind("<!--") {
+            Some(c) => c,
+            None => mark_pos,
         };
-        out.replace_range(line_start..block_end + extra, "");
-        idx = line_start;
+        let Some(rel_close) = out[mark_pos..].find("-->") else { break };
+        let begin_end = mark_pos + rel_close + 3;
+
+        // Blok var mı? (yoksa yalnız yorum dur; yorumu sil)
+        let ws_after = out[begin_end..].len() - out[begin_end..].trim_start().len();
+        let next = &out[begin_end..];
+        let mut end = begin_end;
+        if next[ws_after..].starts_with("<MVCI_PDU_API") {
+            let block_start = begin_end + ws_after;
+            let Some(rel_bend) = out[block_start..].find("</MVCI_PDU_API>") else { break };
+            let block_end = block_start + rel_bend + "</MVCI_PDU_API>".len();
+            end = block_end;
+            // Kapanış yorumu (`<!-- uzak-tuner:remote end -->`) hemen ardındaysa onu da al
+            if let Some(c) = out[end..].find("<!--") {
+                let gap = out[end..end + c].trim();
+                if gap.is_empty() && c < 24 {
+                    if let Some(ce) = out[end + c..].find("-->") {
+                        let cand = &out[end + c..end + c + ce];
+                        if cand.contains(OURS_MARK) && cand.contains("end") {
+                            end = end + c + ce + 3;
+                        }
+                    }
+                }
+            }
+        }
+        // Satır sonu ve satırın kalan girintisini de temizle
+        let ls = out[..begin].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let mut start = begin;
+        if out[ls..begin].trim().is_empty() {
+            start = ls;
+        }
+        if out[end..].starts_with("\r\n") {
+            end += 2;
+        } else if out[end..].starts_with('\n') {
+            end += 1;
+        }
+        if end <= start {
+            break;
+        }
+        out.replace_range(start..end, "");
     }
 
-    // boş kalan satırları topla (yalnız bizim eklediğimiz artıklar)
+    // 3) Söküm artıkları: `>` ile `<` arasında yalnız boşluk kaldıysa satır sonuna indir
+    //    (bloklarımız önceden satır ortasına yapışmış olabiliyor).
+    let out = collapse_between_tags(&out);
+
     (out, restored)
+}
+
+fn collapse_between_tags(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0usize;
+    while i < b.len() {
+        if b[i] == b'>' {
+            let mut j = i + 1;
+            while j < b.len() && (b[j] == b' ' || b[j] == b'\t') {
+                j += 1;
+            }
+            if j > i + 1 && j < b.len() && b[j] == b'<' {
+                out.push('>');
+                out.push('\n');
+                i = j;
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 fn extract_backed_up(comment: &str) -> String {
@@ -471,6 +542,29 @@ mod tests {
         assert_eq!(norm(&restored), norm(SAMPLE));
     }
 
+
+    /// Gerçek dosyadaki tuzak: son orijinal blok tek satırda ve hemen ardından
+    /// eklenen blok geliyor. Geri yükleme yalnız bizim blokları silmeli.
+    #[test]
+    fn created_blocks_removed_without_touching_one_line_originals() {
+        let one_line = r#"<?xml version="1.0" encoding="UTF-8"?>
+<MVCI_PDU_API_ROOT MVCI_PART2_STANDARD_VERSION="2.2.1">
+	<MVCI_PDU_API><SHORT_NAME>EDIC_D_PDU_API_OS</SHORT_NAME><LIBRARY_FILE URI="file:/C:/a.dll"/></MVCI_PDU_API>
+	<MVCI_PDU_API><SHORT_NAME>D_PDU_API_Bosch_Ford_VCM_II</SHORT_NAME><LIBRARY_FILE URI="file:/C:/b.dll"/></MVCI_PDU_API><MVCI_PDU_API><SHORT_NAME>CHIPSOFTTECH2WIN</SHORT_NAME><LIBRARY_FILE URI="file:/C:/c.dll"/></MVCI_PDU_API>
+</MVCI_PDU_API_ROOT>
+"#;
+        let spec = InstallSpec::new("C:\\UT\\PDUAPI_Remote_x64.dll");
+        // Hiçbiri dosyada yok → üçü de "oluşturulan" blok olarak eklenir
+        let (installed, rep) = install(one_line, &spec).unwrap();
+        assert_eq!(rep.created.len(), 3, "üç alias da yeni eklenmeli");
+        // Eklenen bloklar kendi satırında başlamalı (satır ortasına yapışmamalı)
+        assert!(installed.contains("</MVCI_PDU_API>\n  <!-- uzak-tuner:remote begin -->"));
+        let (restored, _) = restore(&installed);
+        assert_eq!(restored.trim_end(), one_line.trim_end());
+        assert!(restored.contains("CHIPSOFTTECH2WIN"));
+        assert!(restored.contains("D_PDU_API_Bosch_Ford_VCM_II"));
+        assert!(!restored.contains(OURS_MARK));
+    }
 
     #[test]
     fn attribute_uri_form_is_supported() {

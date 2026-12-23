@@ -1,0 +1,56 @@
+Uzak Tuner - GERI YUKLEME PAKETI
+=================================
+
+Bu paket, Uzak Tuner Operator kurulumunun Windows kayit defterindeki
+"Root File" referansiyla gosterilen D-PDU API kok dosyalarinda yaptigi
+degisiklikleri BIREBIR geri alir.
+
+Etkilenen dosyalar (kayit defterinden okunur):
+  HKLM\SOFTWARE\D-PDU API\Root File          -> C:\ProgramData\D-PDU API\rdf64.xml        (64-bit)
+  HKLM\SOFTWARE\WOW6432Node\D-PDU API\Root File -> C:\ProgramData\D-PDU API\pdu_api_root.xml (32-bit)
+
+Sorun belirtisi:
+  - ODIS'te VAS6154 / VAS5054 secilemiyor veya "saglayici yok" hatasi
+  - Kok dosyada VW_D_PDU_API_OS / VW_D_PDU_API_OE satirlari
+    PDUAPI_Remote_x64.dll'e (Uzak Tuner proxy) yonlenmis gorunuyor
+  - REMOTE_UDS_D_PDU_API adli ekstra bir saglayici eklenmis
+
+NASIL KULLANILIR
+----------------
+1. Zip'i bir klasore cikarin (ornek: C:\GeriYukle).
+2. "geri-yukle.cmd" dosyasina CIFT TIKLAYIN. Yonetici izni istenir (UAC).
+   - Restore calisir, ardindan saglayici listesini (dogrulama) yazar.
+   - Pencere kapanmadan listede sunlari gorun:
+       VW_D_PDU_API_OS            C:\Program Files\VW_PDUAPI_OS\PDUAPI_VW.dll
+       VW_D_PDU_API_OE            C:\Program Files\VW_PDUAPI_OE\PDUAPI_VW.dll
+     ve hicbir satirda "REMOTE_UDS" veya "UzakTuner\PDUAPI_Remote" OLMAMALI.
+3. ODIS / VCTool'u kapatip yeniden baslatin. Yeniden baslatma gerekmez.
+
+Komut satirindan (yine yonetici komut isteminde):
+    UzakTuner-GeriYukle.exe drivers restore
+    UzakTuner-GeriYukle.exe drivers status
+
+TEMIZLE (istege bagli)
+----------------------
+"temizle.cmd" = geri yukle + Uzak Tuner kopyalarini/kisayollarini sil:
+  - %ProgramData%\UzakTuner, C:\UzakTuner
+  - Masaustu / Baslat menusu "Uzak Tuner *.lnk"
+
+NASIL CALISIR (onemli garanti)
+------------------------------
+Geri yukleme, kok dosyanin ICINDE kurulum sirasinda birakilan isaretlerden
+birebir ters islem yapar:
+  - <!-- uzak-tuner:remote ... begin/end --> bloklari silinir
+  - "REMOTE_UDS_BACKUP_BEGIN ... END" yorumundaki orijinal blok acilir
+    (orijinal dosya baytina yakin geri gelir; saglayici listesi aynen eski hale doner)
+  - Dosya zaten temizse HICBIR SEYE DOKUNULMAZ (eski/bayat .bak dosyalari
+    kullanilmaz; bu yuzden arada eklenen diger saglayicilar kaybolmaz)
+
+Cikti "0 alias geri yazildi / degisiklik yok (zaten temiz)" diyorsa dosya zaten
+temizdir - ek islem gerekmez.
+
+Dosyalar:
+  UzakTuner-GeriYukle.exe  (surum bilgisi surum.txt'de)
+  geri-yukle.cmd           yonetici olarak restore + status
+  temizle.cmd              restore + kalinti silme
+  surum.txt / SHA256.txt

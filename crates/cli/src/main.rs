@@ -1792,7 +1792,15 @@ fn drivers_cmd(args: &[String]) -> Result<()> {
             }
             "restore" => {
                 let (_new_xml, n) = drv::restore_in_file(&path, dry)?;
-                println!("{} → {n} alias geri yazıldı", path.display());
+                println!(
+                    "{} → {}",
+                    path.display(),
+                    if n > 0 {
+                        format!("{n} alias geri yazıldı")
+                    } else {
+                        "değişiklik yok (zaten temiz)".to_string()
+                    }
+                );
             }
             _ => {
                 let loaded = drv::load(&path)?;

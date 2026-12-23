@@ -90,31 +90,44 @@ pub fn install_in_file(path: &Path, spec: &InstallSpec, dry_run: bool) -> Result
 
 pub fn restore_in_file(path: &Path, dry_run: bool) -> Result<(String, usize)> {
     let loaded = load(path)?;
-
-    // Tercih edilen yol: kurulumda alınan `.bak` dosyasını birebir geri yaz (bayt sadık).
     let bak = path.with_extension(format!(
         "{}bak",
         path.extension()
             .map(|e| format!("{}.", e.to_string_lossy()))
             .unwrap_or_default()
     ));
-    if bak.exists() {
+
+    // 1) Tercih: dosyanın İÇİNDEKİ işaretçilerden birebir söküm (kurulumun tam tersi).
+    //    `.bak` bayat olabilir (eski tarihli yedek) ve arada eklenmiş sağlayıcıları kaybettirir.
+    let has_markers = loaded.text.contains(crate::xml::BACKUP_BEGIN)
+        || loaded.text.contains(crate::xml::OURS_MARK);
+    if has_markers {
+        let (new_xml, count) = restore(&loaded.text);
+        if !dry_run && new_xml != loaded.text {
+            fs::write(path, encode(&new_xml, loaded.encoding))
+                .with_context(|| format!("yazılamadı: {}", path.display()))?;
+        }
+        return Ok((new_xml, count));
+    }
+
+    // 2) İşaret yok: yalnız dosya hâlâ bizim izlerimizi taşıyorsa `.bak`a düş.
+    //    Dosya temizken `.bak` BAYAT olabilir (aylar önceki kurulum) ve onu yazmak
+    //    arada eklenmiş sağlayıcıları kaybettirir → dokunma.
+    let dirty = ["REMOTE_UDS", "PDUAPI_Remote", "uzak-tuner"]
+        .iter()
+        .any(|pat| loaded.text.contains(pat));
+    if dirty && bak.exists() {
         let original = load(&bak)?;
-        let count = loaded.text.matches(BACKUP_BEGIN).count();
         if !dry_run && original.text != loaded.text {
             fs::copy(&bak, path)
                 .with_context(|| format!("yedekten geri yazılamadı: {}", path.display()))?;
         }
-        return Ok((original.text, count));
+        let n = original.text.matches("<SHORT_NAME>").count();
+        return Ok((original.text, n));
     }
 
-    let (new_xml, count) = restore(&loaded.text);
-    if !dry_run && new_xml != loaded.text {
-        backup(path)?;
-        fs::write(path, encode(&new_xml, loaded.encoding))
-            .with_context(|| format!("yazılamadı: {}", path.display()))?;
-    }
-    Ok((new_xml, count))
+    // 3) İkisi de yok: zaten temiz
+    Ok((loaded.text, 0))
 }
 
 /// Proxy DLL yolunu bulur (kurulum sırasında kullanılır).
@@ -201,6 +214,55 @@ pub mod registry {
 
 #[cfg(test)]
 mod tests {
+    fn tmpdir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "ut-drv-{}-{}-{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Bayat `.bak` + TEMİZ dosya → restore dokunmamalı.
+    #[test]
+    fn stale_bak_does_not_overwrite_clean_root_xml() {
+        let d = tmpdir("stale");
+        let xml = d.join("rdf64.xml");
+        let bak = d.join("rdf64.xml.bak");
+        let clean = "<?xml version=\"1.0\"?>\n<MVCI_PDU_API_ROOT><MVCI_PDU_API><SHORT_NAME>VW_D_PDU_API_OS</SHORT_NAME></MVCI_PDU_API></MVCI_PDU_API_ROOT>\n";
+        let stale = "<?xml version=\"1.0\"?>\n<MVCI_PDU_API_ROOT><MVCI_PDU_API><SHORT_NAME>ESKI</SHORT_NAME></MVCI_PDU_API></MVCI_PDU_API_ROOT>\n";
+        std::fs::write(&xml, clean).unwrap();
+        std::fs::write(&bak, stale).unwrap();
+
+        let (out, n) = super::restore_in_file(&xml, false).unwrap();
+        assert_eq!(n, 0);
+        assert_eq!(out, clean);
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), clean, "temiz dosya bozulmamalı");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Bizim izlerimiz var ama işaretçi yok → `.bak`tan geri yazılır.
+    #[test]
+    fn dirty_root_xml_without_markers_falls_back_to_bak() {
+        let d = tmpdir("dirty");
+        let xml = d.join("rdf64.xml");
+        let bak = d.join("rdf64.xml.bak");
+        let original = "<?xml version=\"1.0\"?>\n<MVCI_PDU_API_ROOT><MVCI_PDU_API><SHORT_NAME>VW_D_PDU_API_OS</SHORT_NAME></MVCI_PDU_API></MVCI_PDU_API_ROOT>\n";
+        let dirty = original.replace("SHORT_NAME>VW_D_PDU_API_OS", "SHORT_NAME>REMOTE_UDS_D_PDU_API");
+        std::fs::write(&xml, &dirty).unwrap();
+        std::fs::write(&bak, original).unwrap();
+
+        let (_out, n) = super::restore_in_file(&xml, false).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(std::fs::read_to_string(&xml).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     use super::*;
 
     const SAMPLE: &str = r#"<MVCI_PDU_API_ROOT MVCI_PART2_STANDARD_VERSION="2.2.0">
