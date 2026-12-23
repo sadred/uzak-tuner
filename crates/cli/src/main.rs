@@ -1729,9 +1729,15 @@ fn drivers_cmd(args: &[String]) -> Result<()> {
         println!("yönetici izni: {}", if drv::registry::is_elevated() { "var" } else { "YOK (install/restore HKLM yazımı için gerekir)" });
     }
 
-    let dll_path = match dll.clone() {
-        Some(d) => d,
-        None => drv::locate_proxy_dll()?.to_string_lossy().into_owned(),
+    // Proxy DLL yalnız `install` için gerekir; `restore`/`status` DLL olmadan
+    // (ör. yalnız geri yükleme paketiyle) çalışabilmeli.
+    let dll_path = if sub == "install" {
+        match dll.clone() {
+            Some(d) => d,
+            None => drv::locate_proxy_dll()?.to_string_lossy().into_owned(),
+        }
+    } else {
+        dll.clone().unwrap_or_default()
     };
 
     // Hedef dosya listesi: verilen root XML veya registry'de kayıtlı olanlar
@@ -1757,8 +1763,8 @@ fn drivers_cmd(args: &[String]) -> Result<()> {
 
     for path in files {
         if !path.exists() {
-            if dry {
-                println!("[dry] {} yok (kurulumda oluşturulur)", path.display());
+            if dry || sub != "install" {
+                println!("{} yok → atlandı", path.display());
                 continue;
             }
             if let Some(dir) = path.parent() {
