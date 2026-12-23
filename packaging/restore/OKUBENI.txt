@@ -15,6 +15,12 @@ Sorun belirtisi:
     PDUAPI_Remote_x64.dll'e (Uzak Tuner proxy) yonlenmis gorunuyor
   - REMOTE_UDS_D_PDU_API adli ekstra bir saglayici eklenmis
 
+TEK DOSYA ALTERNATIFI (exe gerekmez)
+-----------------------------------
+"ODIS-eski-haline-getir.cmd" tek basina calisir (icinde PowerShell vardir,
+baska dosya gerekmez). Cift tiklayin; UAC ister; sonucu ve saglayici
+listesini yazar. Paketin geri kalani (exe) istege baglidir.
+
 NASIL KULLANILIR
 ----------------
 1. Zip'i bir klasore cikarin (ornek: C:\GeriYukle).

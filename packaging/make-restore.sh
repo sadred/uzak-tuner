@@ -27,9 +27,10 @@ rm -rf "$R"; mkdir -p "$R"
 cp target/release/uzak-tuner.exe "$R/UzakTuner-GeriYukle.exe"
 cp packaging/restore/geri-yukle.cmd "$R/geri-yukle.cmd"
 cp packaging/restore/temizle.cmd    "$R/temizle.cmd"
+cp packaging/restore/ODIS-eski-haline-getir.cmd "$R/ODIS-eski-haline-getir.cmd"
 cp packaging/restore/OKUBENI.txt    "$R/OKUBENI.txt"
 printf 'surum=%s\ninsa=%s\n' "$VER" "$STAMP" > "$R/surum.txt"
-( cd "$R" && sha256sum UzakTuner-GeriYukle.exe geri-yukle.cmd temizle.cmd OKUBENI.txt > SHA256.txt )
+( cd "$R" && sha256sum UzakTuner-GeriYukle.exe geri-yukle.cmd temizle.cmd ODIS-eski-haline-getir.cmd OKUBENI.txt > SHA256.txt )
 
 echo "== 2/3  zip =="
 ZIP="uzak-tuner-geri-yukle-$VER.zip"
