@@ -25,6 +25,8 @@ echo.
 
 if not exist "%DEST%" mkdir "%DEST%"
 copy /Y "%SRC%" "%EXE%" >nul || (echo [HATA] kopyalanamadi & pause & exit /b 1)
+rem 32-bit D-PDU helper: x86 vendor saglayicilari (Softing EDIC) icin ajan yaninda bulunmali
+if exist "%~dp0ut-dpdu-helper.exe" copy /Y "%~dp0ut-dpdu-helper.exe" "%DEST%\ut-dpdu-helper.exe" >nul
 
 rem --- kisa yollar (.lnk) ---
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^

@@ -16,6 +16,10 @@ Kurulum (yönetici gerekmez)
    - Kaldırmak için aynı klasördeki `kaldir.cmd` çalıştırılır.
 3. Kısayola çift tıklayıp uygulamayı açın.
 
+Not: Klasördeki `ut-dpdu-helper.exe`, 32-bit D-PDU sürücüleri (ör. Softing EDIC /
+VAS5054) için yardımcı süreçtir; ajan onu kendisi başlatır. `kur.cmd` onu da
+`%LOCALAPPDATA%\UzakTuner` klasörüne kopyalar, elle çalıştırmayın.
+
 Bağlanma
 --------
 1. OBD adaptörünü araca ve bilgisayara takın.

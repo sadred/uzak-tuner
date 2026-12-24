@@ -62,10 +62,11 @@ echo "== 4/5  ajan paketi =="
 A=dist/ajan
 rm -rf "$A"; mkdir -p "$A"
 cp "$EXE" "$A/UzakTuner-Agent.exe"
+cp "$HLP"  "$A/ut-dpdu-helper.exe"   # x86 vendor saglayicisi icin (Softing EDIC)
 cp packaging/agent/kur.cmd      "$A/kur.cmd"
 cp packaging/agent/OKUBENI.txt  "$A/OKUBENI.txt"
 printf 'surum=%s\ninsa=%s\n' "$VER" "$STAMP" > "$A/surum.txt"
-( cd "$A" && sha256sum UzakTuner-Agent.exe > SHA256.txt )
+( cd "$A" && sha256sum UzakTuner-Agent.exe ut-dpdu-helper.exe > SHA256.txt )
 
 echo "== 5/5  zip =="
 rm -f "dist/uzak-tuner-$VER-operator.zip" "dist/uzak-tuner-$VER-ajan.zip"
