@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>VAS6154 nasıl çalışır — çalışma şeması</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#020617; color:#e2e8f0; font-family:'JetBrains Mono', Consolas, 'Cascadia Mono', monospace; padding:24px 26px 34px; width:1552px; }
+  .head { display:flex; align-items:center; gap:12px; margin:0 2px 14px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#fb923c; }
+  h1 { font-size:19px; margin:0; }
+  .sub { color:#64748b; font-size:11.5px; margin:2px 0 0; }
+  .card { border:1px solid #1e293b; border-radius:14px; padding:10px; background:#020617; }
+  table { width:100%; border-collapse:collapse; margin-top:14px; font-size:10px; }
+  th, td { border:1px solid #1e293b; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:rgba(15,23,42,.8); color:#cbd5e1; font-size:10.5px; }
+  td.k { color:#94a3b8; width:170px; }
+  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:14px; }
+  .c { border:1px solid #1e293b; border-radius:12px; background:rgba(15,23,42,.65); padding:11px 12px; }
+  .c h3 { font-size:11.5px; margin:0 0 7px; }
+  .c ul { margin:0; padding:0; list-style:none; }
+  .c li { font-size:9.6px; color:#94a3b8; line-height:1.55; }
+  .c li b { color:#cbd5e1; font-weight:600; }
+  .foot { color:#475569; font-size:9.4px; margin:10px 2px 0; display:flex; justify-content:space-between; }
+  code { color:#c4b5fd; }
+</style></head><body>
+<div class="head"><span class="dot"></span><div><h1>VAS6154 — çalışma şeması (kendi başına, yerinde)</h1>
+<p class="sub">VW D-PDU API (PDUAPI_VW.dll) + ACTIA I+ME XS sağlayıcısı · USB / Dock-WLAN · K-Line + CAN HS/LS + DoIP</p></div></div>
+<div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 640" width="1500" height="640">
+<defs>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/></marker>
+</defs>
+<rect x="0" y="0" width="1500" height="640" rx="14" fill="#020617"/>
+<rect x="0" y="0" width="1500" height="640" rx="14" fill="url(#grid)"/>
+<rect x="24" y="90" width="270" height="500" rx="14" fill="#94a3b8" fill-opacity="0.035" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="7,5"/>
+<text x="40" y="114" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#94a3b8">ARAÇ · OBD-II KONNEKTÖR</text>
+<rect x="44" y="128" width="230" height="46" rx="8" fill="#0f172a"/>
+<rect x="44" y="128" width="230" height="46" rx="8" fill="rgba(30,41,59,0.55)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="159.0" y="149.0" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">Araç (OBD-II)</text>
+<text x="159.0" y="161.4" text-anchor="middle" font-size="9.4" fill="#94a3b8">teşhis veriyolu · ECU&#x27;lar</text>
+<rect x="44" y="200" width="230" height="52" rx="8" fill="#0f172a"/>
+<rect x="44" y="200" width="230" height="52" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="159.0" y="218.2" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">DoIP · Ethernet</text>
+<text x="159.0" y="230.2" text-anchor="middle" font-size="9.0" fill="#94a3b8">pin 3 / 11 / 12 / 13 · ISO 13400-2</text>
+<text x="159.0" y="242.2" text-anchor="middle" font-size="9.0" fill="#94a3b8">ETH switch IOCTL</text>
+<rect x="44" y="272" width="230" height="52" rx="8" fill="#0f172a"/>
+<rect x="44" y="272" width="230" height="52" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="159.0" y="296.2" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">CAN HS</text>
+<text x="159.0" y="308.2" text-anchor="middle" font-size="9.0" fill="#94a3b8">OBD 6 / 14 · UDS · TP20 · TP16 · RAW</text>
+<rect x="44" y="344" width="230" height="52" rx="8" fill="#0f172a"/>
+<rect x="44" y="344" width="230" height="52" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="159.0" y="368.2" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">CAN LS</text>
+<text x="159.0" y="380.2" text-anchor="middle" font-size="9.0" fill="#94a3b8">OBD 8 / 9 · UDS · KWP2000 · RAW</text>
+<rect x="44" y="416" width="230" height="52" rx="8" fill="#0f172a"/>
+<rect x="44" y="416" width="230" height="52" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="159.0" y="440.2" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">K-Line</text>
+<text x="159.0" y="452.2" text-anchor="middle" font-size="9.0" fill="#94a3b8">OBD 7 / 15 · KWP2000 · KW1281 · VW2000 · OBD</text>
+<line x1="159" y1="174" x2="159" y2="200" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<rect x="322" y="90" width="330" height="500" rx="14" fill="#fb923c" fill-opacity="0.035" stroke="#fb923c" stroke-width="1.4" stroke-dasharray="7,5"/>
+<text x="338" y="114" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#fb923c">VAS6154 VCI</text>
+<text x="636" y="114" text-anchor="end" font-size="9.2" fill="#64748b">ACTIA I+ME GmbH</text>
+<rect x="338" y="128" width="298" height="104" rx="8" fill="#0f172a"/>
+<rect x="338" y="128" width="298" height="104" rx="8" fill="rgba(251,146,60,0.32)" stroke="#fb923c" stroke-width="1.5"/>
+<text x="487.0" y="166.2" text-anchor="middle" font-size="13" font-weight="700" fill="#e2e8f0">VAS6154 (VCI)</text>
+<text x="487.0" y="178.4" text-anchor="middle" font-size="9.2" fill="#94a3b8">firmware: VAS6154-D-PDU_API-31.1.0</text>
+<text x="487.0" y="190.7" text-anchor="middle" font-size="9.2" fill="#94a3b8">araç protokollerini köprüler (DoIP dahil)</text>
+<text x="487.0" y="202.8" text-anchor="middle" font-size="9.2" fill="#94a3b8">IOCTL: ETH switch · VBATT · IGNITION</text>
+<rect x="338" y="270" width="298" height="50" rx="8" fill="#0f172a"/>
+<rect x="338" y="270" width="298" height="50" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="487.0" y="293.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e2e8f0">USB bağlantı</text>
+<text x="487.0" y="305.6" text-anchor="middle" font-size="9.4" fill="#94a3b8">vas6154-usb-driver.inf · ACTIA I+ME</text>
+<rect x="338" y="336" width="298" height="50" rx="8" fill="#0f172a"/>
+<rect x="338" y="336" width="298" height="50" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="487.0" y="359.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e2e8f0">Dock / WLAN</text>
+<text x="487.0" y="371.6" text-anchor="middle" font-size="9.4" fill="#94a3b8">vas6154dock.inf · AP / altyapı modu</text>
+<rect x="338" y="414" width="298" height="84" rx="8" fill="#0f172a"/>
+<rect x="338" y="414" width="298" height="84" rx="8" fill="rgba(76,29,149,0.45)" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="487.0" y="442.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e2e8f0">Firmware güncelleme</text>
+<text x="487.0" y="454.0" text-anchor="middle" font-size="9.0" fill="#94a3b8">VAS6154\VAS6154-D-PDU_API-*.para / .tgz</text>
+<text x="487.0" y="466.0" text-anchor="middle" font-size="9.0" fill="#94a3b8">API tarafından VCI&#x27;ya yazılır (21.2 … 31.1)</text>
+<text x="487.0" y="478.0" text-anchor="middle" font-size="9.0" fill="#94a3b8">sürüm izi: VAS6154_31.0r00-15476-3362</text>
+<line x1="487" y1="232" x2="487" y2="270" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="487" y1="320" x2="487" y2="336" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="487" y1="386" x2="487" y2="414" stroke="#a78bfa" stroke-width="1.3" stroke-dasharray="4,4"/>
+<text x="497" y="402" font-size="8.6" fill="#a78bfa">flash</text>
+<line x1="294" y1="240" x2="322" y2="240" stroke="#94a3b8" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<rect x="680" y="90" width="430" height="500" rx="14" fill="#34d399" fill-opacity="0.035" stroke="#34d399" stroke-width="1.4" stroke-dasharray="7,5"/>
+<text x="696" y="114" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#34d399">PC · VW D-PDU API PAKETİ</text>
+<rect x="696" y="128" width="398" height="62" rx="8" fill="#0f172a"/>
+<rect x="696" y="128" width="398" height="62" rx="8" fill="rgba(6,78,59,0.45)" stroke="#34d399" stroke-width="1.5"/>
+<text x="895.0" y="157.5" text-anchor="middle" font-size="13" font-weight="700" fill="#e2e8f0">PDUAPI_VW.dll  (x64)</text>
+<text x="895.0" y="169.7" text-anchor="middle" font-size="9.2" fill="#94a3b8">VW D-PDU API çekirdeği · root alias: VW_D_PDU_API_OS / _OE</text>
+<rect x="696" y="212" width="398" height="62" rx="8" fill="#0f172a"/>
+<rect x="696" y="212" width="398" height="62" rx="8" fill="rgba(6,78,59,0.45)" stroke="#34d399" stroke-width="1.5"/>
+<text x="895.0" y="241.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e2e8f0">PDUAPI_I+ME_ACTIA_XS.dll  (x86)</text>
+<text x="895.0" y="253.3" text-anchor="middle" font-size="8.8" fill="#94a3b8">XS sağlayıcısı · MDF/CDF: modül VAS6154 · x86: XS_D_PDU_API_OS/_OE</text>
+<rect x="696" y="296" width="398" height="56" rx="8" fill="#0f172a"/>
+<rect x="696" y="296" width="398" height="56" rx="8" fill="rgba(6,78,59,0.45)" stroke="#34d399" stroke-width="1.5"/>
+<text x="895.0" y="322.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e2e8f0">PduProtocolLayer.J2534.exe  ·  .Vector.exe</text>
+<text x="895.0" y="334.0" text-anchor="middle" font-size="9.0" fill="#94a3b8">protokol katmanı yardımcıları · J2534 / Vector VCI yolları</text>
+<rect x="696" y="374" width="398" height="66" rx="8" fill="#0f172a"/>
+<rect x="696" y="374" width="398" height="66" rx="8" fill="rgba(120,53,15,0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="895.0" y="399.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e2e8f0">DhcpServer.exe  +  cfg\PDUAPI_VW.ini</text>
+<text x="895.0" y="411.0" text-anchor="middle" font-size="8.8" fill="#94a3b8">DoIP ağı için DHCP · DoIPProtocolVersion=2 · WLAN modu (60 s)</text>
+<text x="895.0" y="422.8" text-anchor="middle" font-size="8.8" fill="#94a3b8">J2534 HTTP proxy 8080 · CAN FD (J2534CanFd)</text>
+<rect x="696" y="462" width="398" height="56" rx="8" fill="#0f172a"/>
+<rect x="696" y="462" width="398" height="56" rx="8" fill="rgba(30,41,59,0.55)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="895.0" y="488.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e2e8f0">logs\PDUAPI_VW.log</text>
+<text x="895.0" y="500.0" text-anchor="middle" font-size="9.0" fill="#94a3b8">LogLevel=INFO · RemoteLogging = VCI firmware logu</text>
+<line x1="895" y1="190" x2="895" y2="212" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="895" y1="274" x2="895" y2="296" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="895" y1="352" x2="895" y2="374" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="895" y1="440" x2="895" y2="462" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="654" y1="180" x2="696" y2="180" stroke="#94a3b8" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="675" y="170" text-anchor="middle" font-size="8.4" fill="#94a3b8">USB</text>
+<rect x="1138" y="90" width="338" height="500" rx="14" fill="#22d3ee" fill-opacity="0.035" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="7,5"/>
+<text x="1154" y="114" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#22d3ee">ODIS / VCTool</text>
+<rect x="1154" y="128" width="306" height="66" rx="8" fill="#0f172a"/>
+<rect x="1154" y="128" width="306" height="66" rx="8" fill="rgba(8,51,68,0.45)" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="1307.0" y="153.6" text-anchor="middle" font-size="13" font-weight="700" fill="#e2e8f0">ODIS · VCTool</text>
+<text x="1307.0" y="165.6" text-anchor="middle" font-size="9.0" fill="#94a3b8">sağlayıcıyı SHORT_NAME ile seçer:</text>
+<text x="1307.0" y="177.6" text-anchor="middle" font-size="9.0" fill="#94a3b8">VW_D_PDU_API_OS  veya  _OE</text>
+<rect x="1154" y="214" width="306" height="84" rx="8" fill="#0f172a"/>
+<rect x="1154" y="214" width="306" height="84" rx="8" fill="rgba(8,51,68,0.45)" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="1307.0" y="242.5" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">D-PDU API çağrıları</text>
+<text x="1307.0" y="254.3" text-anchor="middle" font-size="8.8" fill="#94a3b8">PDUConstruct → PDUGetModuleIds</text>
+<text x="1307.0" y="266.1" text-anchor="middle" font-size="8.8" fill="#94a3b8">PDUModuleConnect → PDUCreateComLogicalLink</text>
+<text x="1307.0" y="277.9" text-anchor="middle" font-size="8.8" fill="#94a3b8">PDUStartComPrimitive · PDUGetEventItem</text>
+<rect x="1154" y="318" width="306" height="66" rx="8" fill="#0f172a"/>
+<rect x="1154" y="318" width="306" height="66" rx="8" fill="rgba(76,29,149,0.45)" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="1307.0" y="343.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e2e8f0">UDS / DoIP kanalı</text>
+<text x="1307.0" y="355.0" text-anchor="middle" font-size="8.8" fill="#94a3b8">CP_DoIPLogicalTesterAddress · EcuAddress</text>
+<text x="1307.0" y="366.8" text-anchor="middle" font-size="8.8" fill="#94a3b8">DoIPRoutingActivationType · TCP 13400</text>
+<rect x="1154" y="404" width="306" height="50" rx="8" fill="#0f172a"/>
+<rect x="1154" y="404" width="306" height="50" rx="8" fill="rgba(30,41,59,0.55)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="1307.0" y="426.9" text-anchor="middle" font-size="10.5" font-weight="700" fill="#e2e8f0">x86 uygulamalar</text>
+<text x="1307.0" y="438.5" text-anchor="middle" font-size="8.6" fill="#94a3b8">XS_D_PDU_API_OS/_OE → PDUAPI_I+ME_ACTIA_XS.dll</text>
+<line x1="1307" y1="194" x2="1307" y2="214" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="1307" y1="298" x2="1307" y2="318" stroke="#94a3b8" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="1307" y1="384" x2="1307" y2="404" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,4"/>
+<line x1="1110" y1="220" x2="1138" y2="220" stroke="#94a3b8" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text x="1124" y="210" text-anchor="middle" font-size="8.4" fill="#94a3b8">D-PDU</text>
+<rect x="24" y="604" width="1452" height="26" rx="8" fill="rgba(30,41,59,0.35)" stroke="#334155" stroke-width="1"/>
+<text x="40" y="621" font-size="9.4" fill="#94a3b8">Akış: ODIS → <tspan fill="#e2e8f0">PDUConstruct</tspan> → PDUAPI_VW.dll → XS sağlayıcısı → USB/Dock (ACTIA sürücü) → VAS6154 → araç → yanıt aynı yoldan geri</text>
+</svg></div>
+<table>
+<tr><th>Özellik</th><th>VAS5054A</th><th>VAS6154 / 6154A</th></tr>
+<tr><td class="k">Donanım üreticisi</td><td>Softing</td><td>ACTIA I+ME GmbH</td></tr>
+<tr><td class="k">PC sürücüsü</td><td><code>SOFTINGEDIC7_NTamd64.inf</code> · <code>edicusb</code></td><td><code>vas6154-usb-driver.inf</code> (USB) · <code>vas6154dock.inf</code> (Dock/WLAN)</td></tr>
+<tr><td class="k">D-PDU sağlayıcısı</td><td><code>PDUAPI_SoftingAG_1.20.042.dll</code> · <b>x86</b> → 64-bit ajan için <code>ut-dpdu-helper.exe</code> şart</td><td><code>PDUAPI_VW.dll</code> (<b>x64</b>) + <code>PDUAPI_I+ME_ACTIA_XS.dll</code> (x86) → 64-bit ajan süreç içi yükler, helper gerekmez</td></tr>
+<tr><td class="k">MDF modül adı</td><td>VAS5054 (type <code>0x0213</code> = 531)</td><td><code>VAS6154</code> — "MVCI VAS6154 from ACTIA I+ME GmbH"</td></tr>
+<tr><td class="k">Taşıma / protokoller</td><td>K-Line, CAN (HS/LS)</td><td>K-Line, CAN HS/LS <b>+ DoIP (ISO 13400-2)</b> Ethernet (pin 3/11/12/13) + ETH switch IOCTL</td></tr>
+<tr><td class="k">Firmware</td><td>Softing firmware (EDIC içinde)</td><td><code>VAS6154\VAS6154-D-PDU_API-*.para/.tgz</code> — API günceller (21.2 … 31.1)</td></tr>
+<tr><td class="k">Yardımcı süreçler</td><td>—</td><td><code>DhcpServer.exe</code> (DoIP IP), <code>PduProtocolLayer.J2534.exe</code> / <code>.Vector.exe</code></td></tr>
+<tr><td class="k">Kök XML alias'ları</td><td>x86: <code>EDIC_D_PDU_API_OS/OE</code> → Softing DLL</td><td>x86: <code>XS_D_PDU_API_OS/OE</code> → ACTIA XS DLL · x64: <code>VW_D_PDU_API_OS/OE</code> → <code>PDUAPI_VW.dll</code></td></tr>
+</table>
+<div class="cards">
+  <div class="c"><h3>DoIP nasıl bağlanıyor?</h3><ul>
+    <li>VAS6154 aracın Ethernet pinlerine (3/11/12/13) bir <b>switch</b> gibi bağlanır; <code>PDU_IOCTL_SET_ETH_SWITCH_STATE</code> ile açılır.</li>
+    <li>API içindeki <code>DhcpServer.exe</code> test cihazı ağına IP verir; DoIP <b>protocol version 2</b> (ISO 13400-2) kullanılır.</li>
+    <li>UDS çağrıları TCP <b>13400</b> üzerinden <code>0x02 0xFD</code> başlıklı DoIP paketlerine gömülür.</li></ul></div>
+  <div class="c"><h3>Katmanlar</h3><ul>
+    <li><b>ODIS</b> → D-PDU API çağrıları (<code>PDUConstruct</code>, <code>PDUStartComPrimitive</code> …)</li>
+    <li><b>PDUAPI_VW.dll</b> → <b>XS sağlayıcısı</b> → MDF/CDF kaynakları (modül VAS6154)</li>
+    <li><b>vas6154-usb-driver / dock</b> → VCI firmware (DoIP + CAN + K-Line köprüsü) → araç</li></ul></div>
+  <div class="c"><h3>WLAN / Dock</h3><ul>
+    <li>VAS6154 hem <b>USB</b> hem <b>Dock/WLAN</b> üzerinden bağlanabilir (<code>vas6154dock.inf</code>).</li>
+    <li>API'de <code>WlanModeSwitchTimeout=60</code>: AP (erişim noktası) ↔ altyapı modu geçişi.</li>
+    <li>J2534 VCI'lar için HTTP proxy (8080) ve <code>J2534CanFd</code> ayarları aynı <code>PDUAPI_VW.ini</code>'de.</li></ul></div>
+  <div class="c"><h3>Uzak Tuner'de 6154</h3><ul>
+    <li>6154'lü makinede ajan <code>PDUAPI_VW.dll</code>'i (<b>x64</b>) <b>süreç içi</b> yükler — helper gerekmez (helper yalnız 5054'ün Softing x86 DLL'i için).</li>
+    <li>ODIS tarafında proxy yine <code>VW_D_PDU_API_OS/OE</code> alias'ını devralır; taşınan yine D-PDU çağrılarıdır.</li>
+    <li>Yani aynı tünel (<code>UTR1</code>), değişen tek şey araç tarafındaki sağlayıcı ve DLL adı.</li></ul></div>
+</div>
+<div class="foot"><span>Uzak Tuner · VAS6154 çalışma şeması · kaynaklar: .13 kurulumu (C:\Program Files\VW_PDUAPI_OS, MDF/CDF XS, PDUAPI_VW.ini, pnputil sürücüleri)</span><span>şema: docs/vas6154-native-sema.html</span></div>
+</body></html>
